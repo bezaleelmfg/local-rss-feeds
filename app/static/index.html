@@ -78,32 +78,48 @@
 
           <div class="options-bar">
             <label class="opt">
-              <span>Reddit limit</span>
+              <span class="opt-head">
+                <span>Reddit limit</span>
+                <span class="help-tip" tabindex="0" data-tip="How many recent Reddit posts (or post comments) Arctic Shift returns per refresh. 25 is fastest; use 50–100 for very busy subreddits.">?</span>
+              </span>
               <select id="optRedditLimit">
                 <option value="25" selected>25 items</option>
                 <option value="50">50 items</option>
                 <option value="100">100 items</option>
               </select>
+              <small class="opt-help">Items returned per refresh</small>
             </label>
             <label class="opt">
-              <span>Reddit after</span>
+              <span class="opt-head">
+                <span>Reddit after</span>
+                <span class="help-tip" tabindex="0" data-tip="Oldest post date Arctic Shift will scan. Keeping a recent fixed date prevents HTTP 422 timeouts while newest posts always stay on top.">?</span>
+              </span>
               <input id="optRedditAfter" type="date" value="2026-11-01" />
+              <small class="opt-help">Keeps Arctic Shift fast</small>
             </label>
             <label class="opt">
-              <span>Google News window</span>
+              <span class="opt-head">
+                <span>Google News window</span>
+                <span class="help-tip" tabindex="0" data-tip="How far back Google News RSS fallback feeds search. Use 7 days for active news, or 14–30 days for quieter sections like Opinion, Obituaries, or Events.">?</span>
+              </span>
               <select id="optGoogleWhen">
                 <option value="7d" selected>Last 7 days</option>
                 <option value="14d">Last 14 days</option>
                 <option value="30d">Last 30 days</option>
                 <option value="any">Any time</option>
               </select>
+              <small class="opt-help">Lookback for Google News RSS</small>
             </label>
             <label class="opt">
-              <span>Newspaper limit</span>
+              <span class="opt-head">
+                <span>Newspaper limit</span>
+                <span class="help-tip" tabindex="0" data-tip="Max articles requested from TownNews/BLOX local papers (like hjnews.com and cachevalleydaily.com). 50 helps avoid missing articles on busy wire feeds.">?</span>
+              </span>
               <select id="optTownnewsLimit">
                 <option value="25">25 items</option>
                 <option value="50" selected>50 items</option>
               </select>
+              <small class="opt-help">Articles on TownNews papers</small>
             </label>
           </div>
 
@@ -133,10 +149,14 @@
             <p>Mirrors US geo-blocked feeds every 30 minutes with embedded article images for Inoreader.</p>
           </div>
           <div class="head-actions">
-            <button class="secondary-btn" id="refreshMirrorBtn">Refresh Status</button>
-            <button class="secondary-btn" id="triggerWorkflowBtn">Run Actions Now</button>
-            <button class="primary-btn" id="deployMirrorBtn">Commit &amp; Deploy</button>
+            <button class="secondary-btn" id="refreshMirrorBtn" title="Re-checks the live GitHub Pages status table and recent workflow runs">Refresh Status</button>
+            <button class="secondary-btn" id="triggerWorkflowBtn" title="Manually triggers an immediate GitHub Actions refresh without waiting for the 30-minute timer">Run Actions Now</button>
+            <button class="primary-btn" id="deployMirrorBtn" title="Commits feeds.json changes and pushes to GitHub, triggering a Pages deploy (~1–2 min)">Commit &amp; Deploy</button>
           </div>
+        </div>
+
+        <div class="help-callout">
+          <strong>How mirroring works:</strong> GitHub's US servers fetch geo-blocked feeds every 30 minutes and embed article thumbnails for Inoreader. After adding a new feed and clicking <strong>Commit &amp; Deploy</strong>, wait <strong>~1–2 minutes</strong> until the top run under <em>Recent GitHub Actions Deployments</em> shows green <code>success</code> before subscribing in Inoreader (otherwise you'll see a temporary 404).
         </div>
 
         <div class="mirror-summary-bar" id="mirrorSummaryBar">
@@ -154,10 +174,19 @@
         <div class="card add-mirror-card">
           <div class="card-title-sm">Add or Update Mirrored Feed</div>
           <form id="addMirrorForm" class="mirror-form">
-            <input id="mirrorFile" type="text" placeholder="Filename (e.g. hjnews-sports.xml)" required />
-            <input id="mirrorTitle" type="text" placeholder="Display title (e.g. The Herald Journal - Sports)" required />
-            <input id="mirrorUrl" type="url" placeholder="Native source RSS URL (https://...)" required />
-            <button type="submit" class="primary-btn">Save to feeds.json</button>
+            <div class="field-group">
+              <input id="mirrorFile" type="text" placeholder="Filename (e.g. hjnews-sports.xml)" required />
+              <small class="field-help">Lowercase, no spaces, ends in <code>.xml</code></small>
+            </div>
+            <div class="field-group">
+              <input id="mirrorTitle" type="text" placeholder="Display title (e.g. The Herald Journal - Sports)" required />
+              <small class="field-help">Feed name shown inside Inoreader</small>
+            </div>
+            <div class="field-group">
+              <input id="mirrorUrl" type="url" placeholder="Native source RSS URL (https://...)" required />
+              <small class="field-help">Publisher's direct RSS/Atom URL (not Google News)</small>
+            </div>
+            <button type="submit" class="primary-btn" style="align-self:start">Save to feeds.json</button>
           </form>
         </div>
 
@@ -185,15 +214,23 @@
           <div class="card">
             <div class="bulk-controls">
               <label class="opt">
-                <span>Reddit format</span>
+                <span class="opt-head">
+                  <span>Reddit format</span>
+                  <span class="help-tip" tabindex="0" data-tip="Arctic Shift returns full post text and direct Reddit links. Google News returns titles &amp; links only, useful if Arctic Shift is rate-limited.">?</span>
+                </span>
                 <select id="bulkRedditMode">
                   <option value="arctic-shift" selected>Arctic Shift RSS (Full text)</option>
                   <option value="google-news">Google News RSS (Fallback)</option>
                 </select>
+                <small class="opt-help">How subreddit links are converted</small>
               </label>
               <label class="opt">
-                <span>OPML Folder Name</span>
+                <span class="opt-head">
+                  <span>OPML Folder Name</span>
+                  <span class="help-tip" tabindex="0" data-tip="Name of the folder created inside Inoreader when you import the downloaded .opml file via Settings → Import, Export &amp; Backup → Import OPML.">?</span>
+                </span>
                 <input id="bulkFolderName" type="text" value="Reddit &amp; Local Feeds" />
+                <small class="opt-help">Folder created in Inoreader on import</small>
               </label>
             </div>
             <textarea id="bulkInput" rows="10" placeholder="Paste subreddits or URLs here, one per line:&#10;r/Android&#10;r/GooglePixel&#10;https://www.reddit.com/r/androidroot/&#10;https://www.reddit.com/r/androidroot/comments/1y9fyl7/...&#10;https://www.legacy.com/us/obituaries/hjnews/browse"></textarea>
@@ -201,6 +238,7 @@
               <button class="primary-btn" id="bulkConvertBtn">Convert All</button>
               <button class="secondary-btn" id="bulkCopyAllBtn" disabled>Copy All URLs</button>
               <button class="secondary-btn" id="bulkDownloadOpmlBtn" disabled>Download .opml for Inoreader</button>
+              <span class="muted" style="font-size:0.8rem;align-self:center">Import via Inoreader: Settings → Import, Export &amp; Backup → Import OPML</span>
             </div>
           </div>
 
@@ -238,18 +276,21 @@
         <label>
           <span>Output Filename</span>
           <input id="modalMirrorFile" type="text" required />
+          <small class="field-help">Becomes <code>https://bezaleelmfg.github.io/local-rss-feeds/&lt;filename&gt;</code></small>
         </label>
         <label>
           <span>Feed Title in Inoreader</span>
           <input id="modalMirrorTitle" type="text" required />
+          <small class="field-help">Display name shown in your Inoreader subscriptions</small>
         </label>
         <label>
           <span>Native Source RSS URL</span>
           <input id="modalMirrorUrl" type="url" required />
+          <small class="field-help">Direct publisher RSS feed fetched by GitHub Actions every 30 minutes</small>
         </label>
         <label class="checkbox-row">
           <input id="modalDeployNow" type="checkbox" checked />
-          <span>Commit &amp; push to GitHub immediately (deploys in ~1–2 min)</span>
+          <span>Commit &amp; push to GitHub immediately (takes ~1–2 min to go live; app will notify you when done)</span>
         </label>
         <div class="modal-actions">
           <button type="button" class="secondary-btn" id="cancelMirrorModalBtn">Cancel</button>

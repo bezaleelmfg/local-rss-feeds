@@ -28,6 +28,7 @@ Mirrored Inoreader URLs (all 4 verified live on 2026-12-08):
 | The Herald Journal — All Articles | https://bezaleelmfg.github.io/local-rss-feeds/hjnews-all.xml | `https://www.hjnews.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc` | 50 items, 47 with images |
 | The Herald Journal — Local News | https://bezaleelmfg.github.io/local-rss-feeds/hjnews-news.xml | `https://www.hjnews.com/search/?f=rss&t=article&c=news&l=50&s=start_time&sd=desc` | 50 items, 33 with images |
 | The Herald Journal — Opinion | https://bezaleelmfg.github.io/local-rss-feeds/hjnews-opinion.xml | `https://www.hjnews.com/search/?f=rss&t=article&c=opinion&l=50&s=start_time&sd=desc` | 50 items, 26 with images |
+| The Herald Journal — Local Events | https://bezaleelmfg.github.io/local-rss-feeds/hjnews-local-events.xml | `https://www.hjnews.com/search/?f=rss&t=article&c=local-events&l=50&s=start_time&sd=desc` | 50 items, 27 with images |
 | Cache Valley Daily — All Articles | https://bezaleelmfg.github.io/local-rss-feeds/cachevalleydaily.xml | `https://www.cachevalleydaily.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc` | 50 items, 41 with images |
 
 ## 3. Non-Mirrored Feeds (Google News RSS)

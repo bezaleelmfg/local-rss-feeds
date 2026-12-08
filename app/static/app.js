@@ -5,6 +5,8 @@
   let bulkItems = [];
   let historyItems = [];
   let mirrorState = null;
+  let deployPollTimer = null;
+  let watchingDeploy = false;
 
   function esc(str) {
     return String(str ?? "")
@@ -331,7 +333,8 @@
         if (!depRes.ok) {
           toast(`Saved locally, but push failed: ${depRes.error}`, "err");
         } else {
-          await copyText(pagesUrl, "Deployed! Mirrored URL copied to clipboard.");
+          await copyText(pagesUrl, "Pushed! URL copied — waiting ~1–2 min for GitHub Pages deploy…");
+          startDeployWatch();
         }
       } else {
         toast(`Saved ${addRes.file} to feeds.json`, "ok");
@@ -368,22 +371,28 @@
         const isCached = f.live_status.startsWith("Kept");
         const statusCls = isOk ? "badge-ok" : isCached ? "badge-warn" : "badge-info";
 
+        const statusTip = isCached
+          ? "Upstream temporarily rate-limited GitHub's runner, so your previous working feed was preserved automatically."
+          : isOk
+            ? "Fetched and published cleanly on GitHub Pages."
+            : "Waiting for the next GitHub Actions deploy (~1–2 min after pushing).";
+
         const row = document.createElement("div");
         row.className = "mirror-row";
         row.innerHTML = `
           <div class="row-info">
             <div class="row-title">
               <span>${esc(f.title)}</span>
-              <span class="badge ${statusCls}">${esc(f.live_status)}</span>
+              <span class="badge ${statusCls}" title="${esc(statusTip)}">${esc(f.live_status)}</span>
             </div>
             <div class="row-url" title="${esc(f.pages_url)}">Pages: ${esc(f.pages_url)}</div>
             <div class="row-url" title="${esc(f.url)}">Source: ${esc(f.url)}</div>
           </div>
           <div class="row-actions">
-            <button class="secondary-btn" data-act="copy">Copy Pages URL</button>
-            <button class="primary-btn" style="padding:8px 13px;font-size:0.84rem" data-act="inoreader">Inoreader</button>
-            <button class="ghost-btn sm" data-act="test">Test</button>
-            <button class="danger-btn" style="padding:6px 10px" data-act="remove">Remove</button>
+            <button class="secondary-btn" data-act="copy" title="Copy the GitHub Pages RSS URL for Inoreader">Copy Pages URL</button>
+            <button class="primary-btn" style="padding:8px 13px;font-size:0.84rem" data-act="inoreader" title="Open Inoreader in your default browser to subscribe to this feed">Inoreader</button>
+            <button class="ghost-btn sm" data-act="test" title="Test fetching this source feed right now from this PC">Test</button>
+            <button class="danger-btn" style="padding:6px 10px" data-act="remove" title="Remove this feed from feeds.json">Remove</button>
           </div>
         `;
 
@@ -452,9 +461,9 @@
     try {
       const res = await api("/api/mirror/deploy", {});
       if (res.ok) {
-        toast(res.message || "Deployed!", "ok");
+        toast(res.message || "Pushed! Watching GitHub Pages deployment (~1–2 min)…", "ok");
         loadMirror();
-        setTimeout(loadRuns, 2500);
+        startDeployWatch();
       } else {
         toast(res.error || "Deploy failed", "err");
       }
@@ -471,8 +480,8 @@
     try {
       const res = await api("/api/mirror/trigger", {});
       if (res.ok) {
-        toast("GitHub Actions workflow started (~1–2 min)", "ok");
-        setTimeout(loadRuns, 2500);
+        toast("GitHub Actions workflow started — watching deployment (~1–2 min)…", "ok");
+        startDeployWatch();
       } else {
         toast(res.error || "Failed to trigger workflow", "err");
       }
@@ -482,12 +491,34 @@
     }
   });
 
+  function startDeployWatch() {
+    watchingDeploy = true;
+    if (deployPollTimer) clearInterval(deployPollTimer);
+    setTimeout(loadRuns, 3000);
+    deployPollTimer = setInterval(async () => {
+      const topState = await loadRuns();
+      if (topState && topState !== "queued" && topState !== "in_progress") {
+        clearInterval(deployPollTimer);
+        deployPollTimer = null;
+        if (watchingDeploy) {
+          watchingDeploy = false;
+          await loadMirror();
+          if (topState === "success") {
+            toast("Deploy complete! Your mirrored feeds are live on GitHub Pages.", "ok");
+          } else {
+            toast(`GitHub Actions run finished with status: ${topState}`, "err");
+          }
+        }
+      }
+    }, 10000);
+  }
+
   async function loadRuns() {
     const el = $("#runsList");
     const data = await api("/api/mirror/runs");
     if (!data.ok || !data.runs.length) {
       el.innerHTML = `<span class="muted">${esc(data.error || "No recent runs found.")}</span>`;
-      return;
+      return null;
     }
     el.innerHTML = data.runs
       .map((r) => {
@@ -511,6 +542,8 @@
     el.querySelectorAll("[data-run-url]").forEach((b) =>
       b.addEventListener("click", () => openExternal(b.getAttribute("data-run-url")))
     );
+    const top = data.runs[0];
+    return top ? (top.conclusion || top.status) : null;
   }
   $("#refreshRunsBtn").addEventListener("click", loadRuns);
 

@@ -331,28 +331,99 @@ button { font-family: inherit; }
 
 /* Options & Chips */
 .options-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 12px;
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
 }
 .opt {
   display: flex;
-  align-items: center;
-  gap: 7px;
+  flex-direction: column;
+  gap: 5px;
   font-size: 0.82rem;
   color: var(--text-muted);
+}
+.opt-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text);
 }
 .opt select, .opt input {
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text);
   border-radius: 6px;
-  padding: 5px 8px;
-  font-size: 0.82rem;
+  padding: 6px 9px;
+  font-size: 0.83rem;
   font-family: inherit;
+}
+.opt-help, .field-help {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Styled ? info tooltips */
+.help-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: help;
+  flex-shrink: 0;
+}
+.help-tip:hover, .help-tip:focus {
+  border-color: var(--accent);
+  color: var(--text);
+  outline: none;
+}
+.help-tip:hover::after, .help-tip:focus::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 240px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #0b101b;
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  font-size: 0.76rem;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+  z-index: 80;
+  pointer-events: none;
+}
+
+.help-callout {
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  color: var(--text);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  margin-bottom: 14px;
 }
 
 .examples-row {
