@@ -21,24 +21,63 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      feeds: ${{ steps.list.outputs.feeds }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read feed list
+        id: list
+        run: |
+          FEEDS=$(python3 -c 'import json; print(json.dumps([f["file"] for f in json.load(open("feeds.json"))["feeds"]]))')
+          echo "feeds=$FEEDS" >> "$GITHUB_OUTPUT"
+
+  fetch:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        feed: ${{ fromJson(needs.plan.outputs.feeds) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch ${{ matrix.feed }}
+        continue-on-error: true
+        run: python3 scripts/fetch_feeds.py --only "${{ matrix.feed }}" --out-dir dist
+
+      - name: Upload feed output
+        uses: actions/upload-artifact@v4
+        with:
+          name: feed-${{ matrix.feed }}
+          path: dist
+          retention-days: 1
+
   build:
+    needs: fetch
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Download all feed outputs
+        uses: actions/download-artifact@v4
         with:
-          python-version: "3.12"
+          pattern: feed-*
+          path: public
+          merge-multiple: true
 
-      - name: Fetch and enhance RSS feeds
-        run: python scripts/fetch_feeds.py
+      - name: Build index page
+        run: python3 scripts/fetch_feeds.py --build-index --out-dir public
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload artifact
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: public
