@@ -50,6 +50,11 @@
       "file": "usustatesman-feed.xml",
       "title": "The Utah Statesman \u00bb Feed",
       "url": "https://usustatesman.com/feed/"
+    },
+    {
+      "file": "reddit-pixel-phones.xml",
+      "title": "Reddit \u2014 r/pixel_phones",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=pixel_phones&sort=desc&after=2026-12-01&limit=25&format=rss"
     }
   ]
 }
