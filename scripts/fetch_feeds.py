@@ -128,18 +128,244 @@ def _extract_img_from_html_snippet(snippet: str) -> str:
     return html.unescape(m2.group(0)).strip() if m2 else ""
 
 
-def _refresh_arctic_shift_after(url: str) -> str:
-    """Keep Arctic Shift `after=YYYY-MM-DD` within the last 7 days so busy subreddits don't 422 timeout."""
+def _refresh_arctic_shift_after(url: str, days: int = 7) -> str:
+    """Keep Arctic Shift `after=YYYY-MM-DD` bounded so busy subreddits don't 422 timeout."""
     parsed = urllib.parse.urlparse(url)
     if "arctic-shift.photon-reddit.com" not in parsed.netloc.lower():
         return url
     qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
     if "after" not in qs:
         return url
-    fresh = (dt.date.today() - dt.timedelta(days=7)).isoformat()
+    fresh = (dt.date.today() - dt.timedelta(days=days)).isoformat()
     qs["after"] = [fresh]
     new_query = urllib.parse.urlencode(qs, doseq=True)
     return urllib.parse.urlunparse(parsed._replace(query=new_query))
+
+
+def _is_arctic_shift_posts_url(url: str) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    return (
+        "arctic-shift.photon-reddit.com" in parsed.netloc.lower()
+        and "/api/posts/search" in parsed.path.lower()
+    )
+
+
+def _to_arctic_shift_json_url(url: str, days: int = 7) -> str:
+    parsed = urllib.parse.urlparse(url)
+    qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+    qs.pop("format", None)
+    if "after" in qs:
+        qs["after"] = [(dt.date.today() - dt.timedelta(days=days)).isoformat()]
+    new_query = urllib.parse.urlencode(qs, doseq=True)
+    return urllib.parse.urlunparse(parsed._replace(query=new_query))
+
+
+def _extract_reddit_post_images(post: dict) -> list[str]:
+    """Extract all OP image URLs from an Arctic Shift Reddit post JSON object."""
+    images: list[str] = []
+    seen: set[str] = set()
+
+    def add(u: str) -> None:
+        if not u:
+            return
+        u = html.unescape(u).strip()
+        if not u.startswith(("http://", "https://")) or u in seen:
+            return
+        seen.add(u)
+        images.append(u)
+
+    def mime_to_ext(mime: str) -> str:
+        m = (mime or "").lower()
+        if "png" in m:
+            return "png"
+        if "gif" in m:
+            return "gif"
+        if "webp" in m:
+            return "webp"
+        return "jpg"
+
+    def collect_from(obj: dict) -> None:
+        # 1. Direct image post URL
+        for key in ("url_overridden_by_dest", "url"):
+            u = (obj.get(key) or "").strip()
+            if u and re.search(
+                r"(?:^https?://(?:i\.redd\.it|i\.imgur\.com)/|\.(?:jpe?g|png|gif|webp)(?:\?|$))",
+                u,
+                re.IGNORECASE,
+            ):
+                add(u)
+
+        # 2. Gallery posts (ordered by gallery_data.items) and inline media_metadata
+        meta = obj.get("media_metadata") or {}
+        if isinstance(meta, dict) and meta:
+            ordered_ids: list[str] = []
+            gd = obj.get("gallery_data") or {}
+            if isinstance(gd, dict):
+                for entry in gd.get("items") or []:
+                    mid = entry.get("media_id")
+                    if mid and mid in meta:
+                        ordered_ids.append(mid)
+            for mid in meta.keys():
+                if mid not in ordered_ids:
+                    ordered_ids.append(mid)
+
+            for mid in ordered_ids:
+                info = meta.get(mid) or {}
+                if not isinstance(info, dict) or info.get("status") == "failed":
+                    continue
+                if info.get("e") == "Image" and info.get("m"):
+                    # Direct i.redd.it URL doesn't expire and loads reliably in Inoreader
+                    add(f"https://i.redd.it/{mid}.{mime_to_ext(info.get('m', ''))}")
+                else:
+                    s = info.get("s") or {}
+                    if isinstance(s, dict) and (s.get("u") or s.get("gif")):
+                        add(s.get("u") or s.get("gif"))
+
+        # 3. Reddit preview image (for videos, link previews, etc.)
+        if not images:
+            prev = obj.get("preview") or {}
+            if isinstance(prev, dict):
+                for pimg in prev.get("images") or []:
+                    src = (pimg.get("source") or {}).get("url")
+                    if src:
+                        add(src)
+                        break
+
+        # 4. Fallback thumbnail if HTTP URL
+        if not images:
+            thumb = (obj.get("thumbnail") or "").strip()
+            if thumb.startswith(("http://", "https://")):
+                add(thumb)
+
+    collect_from(post)
+    # 5. Crosspost parent images if outer post had none
+    if not images:
+        xp = post.get("crosspost_parent_list") or []
+        if isinstance(xp, list) and xp and isinstance(xp[0], dict):
+            collect_from(xp[0])
+
+    return images
+
+
+def _text_to_html_paragraphs(text: str) -> str:
+    text = (text or "").strip()
+    if not text:
+        return ""
+    paras = [p.strip() for p in re.split(r"\n{2,}", text) if p.strip()]
+    out = []
+    for p in paras:
+        escaped = html.escape(p)
+        # Convert bare URLs into clickable links
+        escaped = re.sub(
+            r"(https?://[^\s<]+)",
+            r'<a href="\1" target="_blank">\1</a>',
+            escaped,
+        )
+        escaped = escaped.replace("\n", "<br />")
+        out.append(f"<p>{escaped}</p>")
+    return "\n".join(out)
+
+
+def build_rss_from_arctic_shift_json(
+    raw_json: bytes, self_url: str, feed_title: str, src_url: str
+) -> tuple[bytes, int, int]:
+    """Convert Arctic Shift posts JSON into rich RSS 2.0 XML with all OP & gallery images."""
+    payload = json.loads(raw_json.decode("utf-8"))
+    posts = payload.get("data") or []
+
+    parsed_src = urllib.parse.urlparse(src_url)
+    qs = urllib.parse.parse_qs(parsed_src.query)
+    sub = (qs.get("subreddit") or [""])[0]
+    channel_link = f"https://www.reddit.com/r/{sub}/" if sub else "https://www.reddit.com/"
+
+    rss = ET.Element("rss", {"version": "2.0"})
+    channel = ET.SubElement(rss, "channel")
+    ET.SubElement(channel, "title").text = feed_title
+    ET.SubElement(channel, "link").text = channel_link
+    ET.SubElement(channel, "description").text = feed_title
+    ET.SubElement(
+        channel,
+        f"{{{ATOM_NS}}}link",
+        {"href": self_url, "rel": "self", "type": "application/rss+xml"},
+    )
+
+    item_count = 0
+    image_count = 0
+
+    for post in posts:
+        if not isinstance(post, dict):
+            continue
+        # Skip AutoMod / Reddit-removed empty posts
+        if post.get("removed_by_category") and (post.get("selftext") or "").strip() in ("", "[removed]"):
+            continue
+
+        permalink = post.get("permalink") or ""
+        post_link = (
+            f"https://www.reddit.com{permalink}"
+            if permalink.startswith("/")
+            else (post.get("url") or channel_link)
+        )
+        title = html.unescape((post.get("title") or "(Untitled)").strip())
+        author = (post.get("author") or "").strip()
+        created_utc = post.get("created_utc") or post.get("created") or 0
+        pub_dt = dt.datetime.fromtimestamp(int(created_utc), tz=dt.timezone.utc) if created_utc else dt.datetime.now(dt.timezone.utc)
+        pub_str = pub_dt.strftime("%a, %d %b %Y %H:%M:%S GMT")
+
+        images = _extract_reddit_post_images(post)
+        selftext = (post.get("selftext") or "").strip()
+        if not selftext:
+            xp = post.get("crosspost_parent_list") or []
+            if isinstance(xp, list) and xp and isinstance(xp[0], dict):
+                selftext = (xp[0].get("selftext") or "").strip()
+
+        parts: list[str] = []
+        for img in images:
+            parts.append(f'<p><img src="{html.escape(img, quote=True)}" alt="" /></p>')
+        if selftext and selftext != "[removed]":
+            parts.append(_text_to_html_paragraphs(selftext))
+
+        ext_url = (post.get("url_overridden_by_dest") or post.get("url") or "").strip()
+        if ext_url and ext_url != post_link and ext_url not in images and not ext_url.startswith("https://www.reddit.com/gallery/"):
+            parts.append(f'<p><a href="{html.escape(ext_url, quote=True)}">{html.escape(ext_url)}</a></p>')
+
+        flair = (post.get("link_flair_text") or "").strip()
+        meta_bits = []
+        if author:
+            meta_bits.append(f"u/{html.escape(author)}")
+        if flair:
+            meta_bits.append(f"[{html.escape(flair)}]")
+        meta_bits.append(f'<a href="{html.escape(post_link, quote=True)}">View comments on Reddit</a>')
+        parts.append(f'<p><small>{" &bull; ".join(meta_bits)}</small></p>')
+
+        item = ET.SubElement(channel, "item")
+        guid = ET.SubElement(item, "guid", {"isPermaLink": "true"})
+        guid.text = post_link
+        ET.SubElement(item, "title").text = title
+        ET.SubElement(item, "link").text = post_link
+        ET.SubElement(item, "description").text = "\n".join(parts)
+        if author:
+            ET.SubElement(item, f"{{{DC_NS}}}creator").text = f"u/{author}"
+        ET.SubElement(item, "pubDate").text = pub_str
+        if post.get("subreddit"):
+            ET.SubElement(item, "category").text = str(post["subreddit"])
+
+        if images:
+            image_count += 1
+            lead = images[0]
+            ET.SubElement(
+                item,
+                "enclosure",
+                {"url": lead, "type": _guess_image_mime(lead), "length": "0"},
+            )
+            ET.SubElement(
+                item,
+                f"{{{MEDIA_NS}}}content",
+                {"url": lead, "medium": "image"},
+            )
+        item_count += 1
+
+    xml_out = ET.tostring(rss, encoding="utf-8", xml_declaration=True)
+    return xml_out, item_count, image_count
 
 
 def _extract_meta_image(html_text: str, page_url: str) -> str:
@@ -361,9 +587,24 @@ def fetch_one(feed: dict, base_url: str, out_dir: pathlib.Path, jitter: bool = F
     cached_images = load_cached_item_images(self_url)
 
     try:
-        fetch_url = _refresh_arctic_shift_after(src_url)
-        raw = fetch_bytes(fetch_url)
-        enhanced, items, images = enhance_rss(raw, self_url, title, cached_images=cached_images)
+        if _is_arctic_shift_posts_url(src_url):
+            # Fetch Arctic Shift JSON so we get all OP images, galleries, and crosspost media
+            raw = None
+            last_exc: Exception | None = None
+            for days in (7, 2):
+                try:
+                    raw = fetch_bytes(_to_arctic_shift_json_url(src_url, days=days), retries=2)
+                    break
+                except Exception as exc:
+                    last_exc = exc
+            if raw is None:
+                assert last_exc is not None
+                raise last_exc
+            enhanced, items, images = build_rss_from_arctic_shift_json(raw, self_url, title, src_url)
+        else:
+            fetch_url = _refresh_arctic_shift_after(src_url)
+            raw = fetch_bytes(fetch_url)
+            enhanced, items, images = enhance_rss(raw, self_url, title, cached_images=cached_images)
         out_path.write_bytes(enhanced)
         msg = f"OK ({items} items, {images} with images)"
         print(f"[OK] {filename}: {msg}")
