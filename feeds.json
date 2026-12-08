@@ -23,38 +23,143 @@
     },
     {
       "file": "hjnews-local-events.xml",
-      "title": "The Herald Journal \u2014 Local Events",
+      "title": "The Herald Journal — Local Events",
       "url": "https://www.hjnews.com/search/?f=rss&t=article&c=local-events&l=50&s=start_time&sd=desc"
     },
     {
       "file": "hjnews-obituaries.xml",
-      "title": "hjnews.com \u2014 Obituaries (Native with Images)",
+      "title": "hjnews.com — Obituaries (Native with Images)",
       "url": "https://www.hjnews.com/search/?f=rss&t=article&c=obituaries&l=50&s=start_time&sd=desc"
     },
     {
       "file": "cachevalleydaily-news.xml",
-      "title": "CVD \u2014 News",
+      "title": "CVD — News",
       "url": "https://www.cachevalleydaily.com/search/?f=rss&t=article&c=news&l=50&s=start_time&sd=desc"
     },
     {
       "file": "cachevalleydaily-arts-and-entertainment.xml",
-      "title": "CVD \u2014 Arts_And_Entertainment",
+      "title": "CVD — Arts_And_Entertainment",
       "url": "https://www.cachevalleydaily.com/search/?f=rss&t=article&c=arts_and_entertainment&l=50&s=start_time&sd=desc"
     },
     {
       "file": "cachevalleydaily-obituaries.xml",
-      "title": "CVD \u2014 Obituaries",
+      "title": "CVD — Obituaries",
       "url": "https://www.cachevalleydaily.com/search/?f=rss&t=article&c=obituaries&l=50&s=start_time&sd=desc"
     },
     {
       "file": "usustatesman-feed.xml",
-      "title": "The Utah Statesman \u00bb Feed",
+      "title": "The Utah Statesman » Feed",
       "url": "https://usustatesman.com/feed/"
     },
     {
+      "file": "reddit-android.xml",
+      "title": "r/Android",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=Android&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-android-beta.xml",
+      "title": "r/android_beta",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=android_beta&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-android-devs.xml",
+      "title": "r/android_devs",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=android_devs&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androidapps.xml",
+      "title": "r/androidapps",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=androidapps&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androiddev.xml",
+      "title": "r/androiddev",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=androiddev&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androidhelp.xml",
+      "title": "r/AndroidHelp",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=AndroidHelp&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androidpc.xml",
+      "title": "r/AndroidPC",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=AndroidPC&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androidpreviews.xml",
+      "title": "r/AndroidPreviews",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=AndroidPreviews&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androidquestions.xml",
+      "title": "r/AndroidQuestions",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=AndroidQuestions&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androidroot.xml",
+      "title": "r/androidroot",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=androidroot&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androidthemes.xml",
+      "title": "r/androidthemes",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=androidthemes&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-beta.xml",
+      "title": "r/beta",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=beta&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-droidappshowcase.xml",
+      "title": "r/droidappshowcase",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=droidappshowcase&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-fossdroid.xml",
+      "title": "r/fossdroid",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=fossdroid&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-google.xml",
+      "title": "r/google",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=google&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-googlepixel.xml",
+      "title": "r/GooglePixel",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=GooglePixel&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-livewallpapers.xml",
+      "title": "r/livewallpapers",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=livewallpapers&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-magisk.xml",
+      "title": "r/Magisk",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=Magisk&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
       "file": "reddit-pixel-phones.xml",
-      "title": "Reddit \u2014 r/pixel_phones",
+      "title": "r/pixel_phones",
       "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=pixel_phones&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-rootandroid.xml",
+      "title": "r/RootAndroid",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=RootAndroid&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-shizukuforandroid.xml",
+      "title": "r/ShizukuforAndroid",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=ShizukuforAndroid&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-smartlauncher.xml",
+      "title": "r/smartlauncher",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=smartlauncher&sort=desc&after=2026-12-01&limit=25&format=rss"
     }
   ]
 }

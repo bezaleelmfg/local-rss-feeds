@@ -582,7 +582,8 @@ def fetch_one(feed: dict, base_url: str, out_dir: pathlib.Path, jitter: bool = F
     out_path = out_dir / filename
 
     if jitter:
-        time.sleep(random.uniform(0.5, 8.0))
+        max_wait = 18.0 if _is_arctic_shift_posts_url(src_url) else 8.0
+        time.sleep(random.uniform(0.5, max_wait))
 
     cached_images = load_cached_item_images(self_url)
 
@@ -591,7 +592,7 @@ def fetch_one(feed: dict, base_url: str, out_dir: pathlib.Path, jitter: bool = F
             # Fetch Arctic Shift JSON so we get all OP images, galleries, and crosspost media
             raw = None
             last_exc: Exception | None = None
-            for days in (7, 2):
+            for days in (7, 2, 1):
                 try:
                     raw = fetch_bytes(_to_arctic_shift_json_url(src_url, days=days), retries=2)
                     break
@@ -600,6 +601,15 @@ def fetch_one(feed: dict, base_url: str, out_dir: pathlib.Path, jitter: bool = F
             if raw is None:
                 assert last_exc is not None
                 raise last_exc
+            # For quiet subreddits with < 5 posts in 7 days, widen to 45 days if possible
+            try:
+                cnt = len((json.loads(raw.decode("utf-8")).get("data") or []))
+                if cnt < 5:
+                    wider = fetch_bytes(_to_arctic_shift_json_url(src_url, days=45), retries=1)
+                    if len((json.loads(wider.decode("utf-8")).get("data") or [])) > cnt:
+                        raw = wider
+            except Exception:
+                pass
             enhanced, items, images = build_rss_from_arctic_shift_json(raw, self_url, title, src_url)
         else:
             fetch_url = _refresh_arctic_shift_after(src_url)
