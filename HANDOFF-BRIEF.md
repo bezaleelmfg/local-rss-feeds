@@ -13,9 +13,8 @@ If a question needs detail that is not stated here, reply: NOT IN BRIEF - see <d
 - Reddit shut down native public `.rss` endpoints on 2026-11-13; Arctic Shift RSS (`format=rss` with `after=2026-11-01`) is the primary replacement.
 
 ## 2. Open items / next steps
-- Jeff: launch **RSS Feed Studio** from the Desktop/Start Menu shortcut to visually inspect the UI and test clicking "Subscribe in Inoreader".
-- Jeff: subscribe to the 4 mirrored GitHub Pages `.xml` URLs in Inoreader and confirm article thumbnails render as expected.
 - Jeff: approve the updated Active tasks in this brief (`Show-BriefDiff.ps1 -Approve`).
+- Optional: remove the unfoldered top-level `Reddit — r/pixel_phones` duplicate in Inoreader if no longer needed, or convert any other Inoreader folders with Reddit feeds.
 
 ## 3. Hard rules (do not break)
 - Never commit secrets, tokens, private notes, or internal IPs/hostnames: `bezaleelmfg/local-rss-feeds` is intentionally PUBLIC so free GitHub Pages serves the XML feeds to Inoreader.
@@ -53,4 +52,5 @@ If a question needs detail that is not stated here, reply: NOT IN BRIEF - see <d
 - Build and deploy GitHub Actions + GitHub Pages mirror with article images for `hjnews.com` and `cachevalleydaily.com` [DONE]
 - Move project to `E:\Projects\RSS Feeds` and add standard Handoff Tools docs [DONE]
 - Build RSS Feed Studio Windows desktop app with Reddit post/subreddit support, Mirror Manager, and OPML export [DONE]
-- Verify mirrored feed thumbnails and RSS Feed Studio UI inside Jeff's Inoreader & desktop session [BLOCKED: waiting on Jeff to launch app and check in Inoreader]
+- Verify mirrored feed thumbnails and RSS Feed Studio UI inside Jeff's Inoreader & desktop session [DONE]
+- Convert and replace all Reddit feeds in Inoreader `Pixel Phone` and `Pixel Watch` folders with GitHub Pages mirrors [DONE]
