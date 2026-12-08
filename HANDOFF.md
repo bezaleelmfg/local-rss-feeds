@@ -62,3 +62,13 @@ Fallback for Reddit if Arctic Shift rate-limits Inoreader:
 - **TownNews HTTP 429 on GitHub Actions:** Fetching multiple `hjnews.com` feeds sequentially from one runner IP (or using Python `urllib` + wildcard `c=opinion*`) triggered HTTP 429. Splitting into one matrix job per feed + using `curl` (HTTP/2) + exact `c=opinion` resolved it cleanly (all 4 feeds succeeded on run `48146533342`).
 - **GitHub Pages `No artifacts named "github-pages"`:** Occurred when `upload-pages-artifact@v3` and `deploy-pages@v4` ran in the same job. Splitting `build` and `deploy` (`needs: build`) fixed it.
 - **Cache Valley Daily old `/feed/` URL:** Returns HTTP 404 because they migrated from WordPress to TownNews/BLOX CMS.
+
+## 6. Windows Desktop App (`RSS Feed Studio`)
+
+- **Files:** `app/server.py`, `app/discovery.py`, `app/mirror.py`, `app/build_icon.py`, `app/static/` (`index.html`, `styles.css`, `app.js`), `app/assets/` (`icon.svg`, `icon.ico`), `Launch-RSSFeedStudio.vbs`, `Launch-RSSFeedStudio.ps1`, `Create-DesktopShortcut.ps1`, `tests/test_discovery.py`.
+- **Runtime:** Python 3 stdlib `ThreadingHTTPServer` bound to `127.0.0.1:<random-port>` + Edge App Mode (`msedge.exe --app=...` using dedicated profile in `%LOCALAPPDATA%\RSSFeedStudio\edge-profile`). Shuts down automatically when the window closes via heartbeat/beacon.
+- **Inoreader deep-links:** Clicking "Subscribe in Inoreader" calls `/api/open-url` (`webbrowser.open`) so `https://www.inoreader.com/?add_feed=<encoded>` opens in Jeff's normal logged-in default browser rather than the isolated Edge App Mode profile.
+- **Reddit support:** Handles subreddits (`r/...`), individual Reddit posts (`/r/.../comments/<id>/...` via Arctic Shift `/api/comments/search?link_id=<id>&format=rss`, plus parent subreddit posts), mobile share links (`/s/...` and `redd.it`), user profiles (`u/...`), and subreddit searches, with Google News RSS fallbacks.
+- **Private local state:** History (`history.json`) and Edge app profile live strictly in `%LOCALAPPDATA%\RSSFeedStudio\` so nothing personal is ever committed to the public GitHub repo.
+- **Shortcuts:** Created on Desktop (`E:\Desktop\RSS Feed Studio.lnk`) and Start Menu Programs (`...\Start Menu\Programs\RSS Feed Studio.lnk`).
+

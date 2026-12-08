@@ -21,9 +21,12 @@ This file is the single source of truth. Tool-specific files (CLAUDE.md) only po
 - If you are unsure whether something is safe to change, say so and ask rather than guess.
 
 ## Build, test and run
-- No compiled build. Python 3 standard library only (`scripts/fetch_feeds.py`).
-- Test locally (single feed): `python scripts/fetch_feeds.py --only hjnews-all.xml --out-dir public`
-- Test locally (all feeds): `python scripts/fetch_feeds.py` (writes to `public/`, git-ignored).
+- No compiled build. Python 3 standard library only (`scripts/fetch_feeds.py` and `app/`).
+- Launch Windows desktop app: double-click `Launch-RSSFeedStudio.vbs` (or Desktop/Start Menu shortcut `RSS Feed Studio`), or run `python app/server.py`.
+- Recreate shortcuts: `powershell -File Create-DesktopShortcut.ps1`
+- Run unit tests: `python -m unittest discover -s tests -v`
+- Test single mirrored feed locally: `python scripts/fetch_feeds.py --only hjnews-all.xml --out-dir public`
+- Test all mirrored feeds locally: `python scripts/fetch_feeds.py` (writes to `public/`, git-ignored).
 - Trigger GitHub Actions manually: `gh workflow run update-feeds.yml --repo bezaleelmfg/local-rss-feeds`
 - Check recent runs: `gh run list --repo bezaleelmfg/local-rss-feeds --limit 5`
 - Verify live status page: `curl -sS https://bezaleelmfg.github.io/local-rss-feeds/`

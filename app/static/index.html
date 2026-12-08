@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RSS Feed Studio — Inoreader Automation</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/icon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/assets/icon.svg" alt="RSS Feed Studio" class="brand-icon" />
+        <div>
+          <div class="brand-name">RSS Feed Studio</div>
+          <div class="brand-sub">Inoreader Automation</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active" data-tab="discover">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>Discover Feed</span>
+        </button>
+        <button class="nav-item" data-tab="mirror">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
+          <span>GitHub Mirror</span>
+          <span class="nav-pill" id="mirrorCountPill">4</span>
+        </button>
+        <button class="nav-item" data-tab="bulk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
+          <span>Bulk &amp; OPML</span>
+        </button>
+        <button class="nav-item" data-tab="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>History</span>
+          <span class="nav-pill" id="historyCountPill">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="ghost-btn full-width" id="openInoreaderHomeBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <span>Open Inoreader</span>
+        </button>
+        <div class="footer-row">
+          <button class="icon-btn" id="themeToggleBtn" title="Toggle light/dark theme">
+            <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+          </button>
+          <span class="version-label">Local PC App • v1.0</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main">
+      <!-- TAB 1: DISCOVER -->
+      <section class="tab-panel active" id="tab-discover">
+        <header class="hero">
+          <div class="hero-copy">
+            <h1>Turn any link into an Inoreader feed</h1>
+            <p>Paste a website, local newspaper, YouTube channel, GitHub repo, subreddit, or <strong>individual Reddit post</strong> — verified live with article image previews.</p>
+          </div>
+
+          <form id="discoverForm" class="search-box">
+            <div class="input-wrap">
+              <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+              <input id="urlInput" type="text" placeholder="Paste any URL, e.g. https://www.reddit.com/r/androidroot/ or a Reddit post link..." autocomplete="off" spellcheck="false" />
+              <button type="button" class="input-clear hidden" id="clearInputBtn" title="Clear">×</button>
+              <button type="button" class="paste-btn" id="pasteBtn" title="Paste from clipboard">Paste</button>
+            </div>
+            <button type="submit" class="primary-btn" id="discoverBtn">
+              <span class="btn-label">Find Feeds</span>
+            </button>
+          </form>
+
+          <div class="options-bar">
+            <label class="opt">
+              <span>Reddit limit</span>
+              <select id="optRedditLimit">
+                <option value="25" selected>25 items</option>
+                <option value="50">50 items</option>
+                <option value="100">100 items</option>
+              </select>
+            </label>
+            <label class="opt">
+              <span>Reddit after</span>
+              <input id="optRedditAfter" type="date" value="2026-11-01" />
+            </label>
+            <label class="opt">
+              <span>Google News window</span>
+              <select id="optGoogleWhen">
+                <option value="7d" selected>Last 7 days</option>
+                <option value="14d">Last 14 days</option>
+                <option value="30d">Last 30 days</option>
+                <option value="any">Any time</option>
+              </select>
+            </label>
+            <label class="opt">
+              <span>Newspaper limit</span>
+              <select id="optTownnewsLimit">
+                <option value="25">25 items</option>
+                <option value="50" selected>50 items</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="examples-row">
+            <span class="examples-label">Try:</span>
+            <button type="button" class="chip" data-example="https://www.reddit.com/r/androidroot/">r/androidroot</button>
+            <button type="button" class="chip" data-example="https://www.reddit.com/r/androidroot/comments/1y9fyl7/gsi_custom_rom_for_samsung_galaxy_a41_sma415f/">Reddit post comments</button>
+            <button type="button" class="chip" data-example="https://www.hjnews.com/news/">hjnews.com/news</button>
+            <button type="button" class="chip" data-example="https://www.cachevalleydaily.com/">cachevalleydaily.com</button>
+            <button type="button" class="chip" data-example="https://www.legacy.com/us/obituaries/hjnews/browse">Legacy obituaries</button>
+          </div>
+        </header>
+
+        <div id="discoverMetaBar" class="meta-banner hidden"></div>
+        <div id="discoverLoading" class="loading-grid hidden">
+          <div class="skeleton-card"></div>
+          <div class="skeleton-card"></div>
+        </div>
+        <div id="discoverResults" class="results-list"></div>
+      </section>
+
+      <!-- TAB 2: GITHUB MIRROR -->
+      <section class="tab-panel" id="tab-mirror">
+        <div class="section-head">
+          <div>
+            <h2>GitHub Pages Feed Mirror</h2>
+            <p>Mirrors US geo-blocked feeds every 30 minutes with embedded article images for Inoreader.</p>
+          </div>
+          <div class="head-actions">
+            <button class="secondary-btn" id="refreshMirrorBtn">Refresh Status</button>
+            <button class="secondary-btn" id="triggerWorkflowBtn">Run Actions Now</button>
+            <button class="primary-btn" id="deployMirrorBtn">Commit &amp; Deploy</button>
+          </div>
+        </div>
+
+        <div class="mirror-summary-bar" id="mirrorSummaryBar">
+          <div>
+            <span class="muted">Pages URL:</span>
+            <a href="#" id="pagesSiteLink" class="inline-link">https://bezaleelmfg.github.io/local-rss-feeds/</a>
+          </div>
+          <div>
+            <span class="muted">Last Pages deploy:</span>
+            <strong id="mirrorLastUpdated">Checking…</strong>
+          </div>
+          <div id="mirrorDirtyBadge" class="badge badge-warn hidden">Unpushed local changes</div>
+        </div>
+
+        <div class="card add-mirror-card">
+          <div class="card-title-sm">Add or Update Mirrored Feed</div>
+          <form id="addMirrorForm" class="mirror-form">
+            <input id="mirrorFile" type="text" placeholder="Filename (e.g. hjnews-sports.xml)" required />
+            <input id="mirrorTitle" type="text" placeholder="Display title (e.g. The Herald Journal - Sports)" required />
+            <input id="mirrorUrl" type="url" placeholder="Native source RSS URL (https://...)" required />
+            <button type="submit" class="primary-btn">Save to feeds.json</button>
+          </form>
+        </div>
+
+        <div id="mirrorList" class="mirror-list"></div>
+
+        <div class="card runs-card">
+          <div class="runs-head">
+            <div class="card-title-sm">Recent GitHub Actions Deployments</div>
+            <button class="ghost-btn sm" id="refreshRunsBtn">Refresh runs</button>
+          </div>
+          <div id="runsList" class="runs-list">Loading recent runs…</div>
+        </div>
+      </section>
+
+      <!-- TAB 3: BULK & OPML -->
+      <section class="tab-panel" id="tab-bulk">
+        <div class="section-head">
+          <div>
+            <h2>Bulk Feed Converter &amp; OPML Export</h2>
+            <p>Paste a list of subreddits (including Reddit sidebar text), Reddit posts, or website URLs — one per line — and import them all into Inoreader at once.</p>
+          </div>
+        </div>
+
+        <div class="bulk-layout">
+          <div class="card">
+            <div class="bulk-controls">
+              <label class="opt">
+                <span>Reddit format</span>
+                <select id="bulkRedditMode">
+                  <option value="arctic-shift" selected>Arctic Shift RSS (Full text)</option>
+                  <option value="google-news">Google News RSS (Fallback)</option>
+                </select>
+              </label>
+              <label class="opt">
+                <span>OPML Folder Name</span>
+                <input id="bulkFolderName" type="text" value="Reddit &amp; Local Feeds" />
+              </label>
+            </div>
+            <textarea id="bulkInput" rows="10" placeholder="Paste subreddits or URLs here, one per line:&#10;r/Android&#10;r/GooglePixel&#10;https://www.reddit.com/r/androidroot/&#10;https://www.reddit.com/r/androidroot/comments/1y9fyl7/...&#10;https://www.legacy.com/us/obituaries/hjnews/browse"></textarea>
+            <div class="bulk-actions">
+              <button class="primary-btn" id="bulkConvertBtn">Convert All</button>
+              <button class="secondary-btn" id="bulkCopyAllBtn" disabled>Copy All URLs</button>
+              <button class="secondary-btn" id="bulkDownloadOpmlBtn" disabled>Download .opml for Inoreader</button>
+            </div>
+          </div>
+
+          <div id="bulkResults" class="bulk-results"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: HISTORY -->
+      <section class="tab-panel" id="tab-history">
+        <div class="section-head">
+          <div>
+            <h2>Local Feed History</h2>
+            <p>Stored privately on this PC (<code>%LOCALAPPDATA%\RSSFeedStudio</code>) — never committed to your public GitHub repo.</p>
+          </div>
+          <div class="head-actions">
+            <input id="historyFilter" type="search" placeholder="Filter history…" class="filter-input" />
+            <button class="secondary-btn" id="historyExportOpmlBtn">Export OPML</button>
+            <button class="danger-btn" id="historyClearBtn">Clear All</button>
+          </div>
+        </div>
+        <div id="historyList" class="history-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Mirror Modal -->
+  <div id="mirrorModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Add Feed to GitHub Pages Mirror</h3>
+        <button class="icon-btn" id="closeMirrorModalBtn">×</button>
+      </div>
+      <p class="muted">This adds the feed to <code>feeds.json</code> so GitHub Actions fetches it from a US runner every 30 minutes and embeds article thumbnails for Inoreader.</p>
+      <form id="modalMirrorForm" class="modal-form">
+        <label>
+          <span>Output Filename</span>
+          <input id="modalMirrorFile" type="text" required />
+        </label>
+        <label>
+          <span>Feed Title in Inoreader</span>
+          <input id="modalMirrorTitle" type="text" required />
+        </label>
+        <label>
+          <span>Native Source RSS URL</span>
+          <input id="modalMirrorUrl" type="url" required />
+        </label>
+        <label class="checkbox-row">
+          <input id="modalDeployNow" type="checkbox" checked />
+          <span>Commit &amp; push to GitHub immediately (deploys in ~1–2 min)</span>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="secondary-btn" id="cancelMirrorModalBtn">Cancel</button>
+          <button type="submit" class="primary-btn" id="submitMirrorModalBtn">Add &amp; Deploy</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
