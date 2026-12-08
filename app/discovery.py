@@ -735,9 +735,14 @@ def discover_feeds(raw_url: str, options: dict[str, Any] | None = None) -> dict[
             )
     # --- 4. General website inspection (including direct RSS URLs & TownNews/BLOX) ---
     else:
+        orig_origin = f"{parsed.scheme}://{parsed.netloc}"
+        orig_section = parsed.path.strip("/").split("/")[0] if parsed.path.strip("/") else ""
         code, headers, body, final_url = http_fetch(url, timeout=14)
         final_parsed = urllib.parse.urlparse(final_url or url)
+        final_bare_host = final_parsed.netloc.lower().removeprefix("www.")
         origin = f"{final_parsed.scheme}://{final_parsed.netloc}"
+        redirected_cross_domain = bool(final_bare_host and final_bare_host != bare_host)
+
         vary = headers.get("vary", "").lower()
         server = headers.get("server", "").lower()
         eu_blocked = "x-ipcountry" in vary
@@ -746,6 +751,56 @@ def discover_feeds(raw_url: str, options: dict[str, Any] | None = None) -> dict[
 
         meta["eu_geo_blocked"] = eu_blocked
         meta["cloudflare"] = is_cf
+
+        # If a local paper section (e.g. hjnews.com/obituaries/) redirected off-site (e.g. to legacy.com),
+        # or if a Legacy.com newspaper obituaries URL was pasted directly, probe the paper's native TownNews RSS!
+        probe_townnews_origin = ""
+        probe_townnews_section = ""
+        probe_townnews_slug = ""
+        if redirected_cross_domain and orig_section and orig_section not in ("search", "tncms"):
+            probe_townnews_origin = orig_origin
+            probe_townnews_section = orig_section
+            probe_townnews_slug = bare_host.split(".")[0]
+        elif bare_host == "legacy.com":
+            m_leg = re.match(r"^/us/obituaries/([a-z0-9-]+)/?", parsed.path, re.IGNORECASE)
+            if m_leg:
+                paper_slug = m_leg.group(1).lower()
+                probe_townnews_origin = f"https://www.{paper_slug}.com"
+                probe_townnews_section = "obituaries"
+                probe_townnews_slug = paper_slug
+
+        if probe_townnews_origin and probe_townnews_section:
+            tn_url = (
+                f"{probe_townnews_origin}/search/?f=rss&t=article&c={urllib.parse.quote(probe_townnews_section)}"
+                f"&l={townnews_limit}&s=start_time&sd=desc"
+            )
+            tcode, thdrs, tbody, _ = http_fetch(tn_url, timeout=10)
+            if tcode == 200:
+                tok, _, _, titems, _, _ = parse_feed_xml(tbody)
+                if tok and titems > 0:
+                    tn_eu = "x-ipcountry" in thdrs.get("vary", "").lower()
+                    tn_cf = "cloudflare" in thdrs.get("server", "").lower() or "cf-ray" in thdrs
+                    meta["detected_platform"] = "TownNews / BLOX CMS (Native RSS found despite redirect)"
+                    meta["eu_geo_blocked"] = tn_eu
+                    meta["cloudflare"] = tn_cf
+                    candidates.append(
+                        FeedCandidate(
+                            id="townnews-redirect-native",
+                            title=f"{probe_townnews_slug}.com — {probe_townnews_section.replace('-', ' ').title()} (Native with Images)",
+                            url=tn_url,
+                            kind="townnews",
+                            description=(
+                                f"Native TownNews RSS on {probe_townnews_slug}.com/{probe_townnews_section}/ "
+                                "(includes portrait/article images & excerpts — bypasses Legacy.com)."
+                            ),
+                            recommended=True,
+                            eu_geo_blocked=tn_eu,
+                            cloudflare=tn_cf,
+                            needs_mirror=tn_eu or tn_cf,
+                            suggested_mirror_file=slugify_filename(f"{probe_townnews_slug}-{probe_townnews_section}"),
+                            badges=["TownNews Native"],
+                        )
+                    )
 
         # Check if the pasted URL is ALREADY a valid RSS/Atom feed
         is_feed, fmt, ch_title, _, _, _ = parse_feed_xml(body)
@@ -776,8 +831,8 @@ def discover_feeds(raw_url: str, options: dict[str, Any] | None = None) -> dict[
                 is_townnews = True
 
             page_title = html.unescape(parser.page_title).strip()
-            site_label = page_title.split("|")[-1].split("–")[-1].split("-")[-1].strip() or bare_host
-            site_slug = bare_host.split(".")[0]
+            site_label = page_title.split("|")[-1].split("–")[-1].split("-")[-1].strip() or final_bare_host or bare_host
+            site_slug = (final_bare_host or bare_host).split(".")[0]
 
             if is_townnews:
                 meta["detected_platform"] = "TownNews / BLOX CMS"
@@ -818,7 +873,7 @@ def discover_feeds(raw_url: str, options: dict[str, Any] | None = None) -> dict[
                         badges=["TownNews Native", "Site-Wide"],
                     )
                 )
-            else:
+            elif not candidates:
                 seen_urls: set[str] = set()
                 for idx, (href, ftitle, _ftype) in enumerate(parser.feeds[:5]):
                     abs_url = urllib.parse.urljoin(final_url or url, href)
@@ -868,12 +923,12 @@ def discover_feeds(raw_url: str, options: dict[str, Any] | None = None) -> dict[
                                 candidates.append(found)
                                 break
 
-        # Always add Google News RSS fallback (scoped to section path if meaningful, plus site-wide if scoped)
+        # Always add Google News RSS fallback using the ACTUAL host matching each path
+        gnews_host = final_bare_host or bare_host
         clean_path = final_parsed.path.strip("/")
-        # Strip trailing /browse or /index.html so Google News matches individual items
         clean_path = re.sub(r"/(browse|index\.html?)$", "", clean_path, flags=re.IGNORECASE).strip("/")
         if clean_path and len(clean_path.split("/")) <= 3 and "." not in clean_path.split("/")[-1]:
-            scope = f"{bare_host}/{clean_path}"
+            scope = f"{gnews_host}/{clean_path}"
             candidates.append(
                 FeedCandidate(
                     id="gnews-section",
@@ -901,14 +956,15 @@ def discover_feeds(raw_url: str, options: dict[str, Any] | None = None) -> dict[
     if verify and candidates:
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, len(candidates))) as ex:
             candidates = list(ex.map(verify_candidate, candidates))
-        # Ensure at least one verified candidate is marked recommended
-        if not any(c.recommended and c.verified for c in candidates):
+        # Prefer a verified candidate WITH items (> 0) as recommended
+        if not any(c.recommended and c.verified and c.item_count > 0 for c in candidates):
             for c in candidates:
                 c.recommended = False
-            for c in candidates:
-                if c.verified:
-                    c.recommended = True
-                    break
+            best = next((c for c in candidates if c.verified and c.item_count > 0), None) or next(
+                (c for c in candidates if c.verified), None
+            )
+            if best:
+                best.recommended = True
     else:
         for c in candidates:
             c.inoreader_url = inoreader_subscribe_url(c.url)
