@@ -440,7 +440,8 @@ def handle_reddit(url: str, options: dict[str, Any]) -> tuple[list[FeedCandidate
 
     path = parsed.path.strip("/")
     qs = urllib.parse.parse_qs(parsed.query)
-    after_date = options.get("reddit_after") or "2026-11-01"
+    default_after = (dt.date.today() - dt.timedelta(days=7)).isoformat()
+    after_date = options.get("reddit_after") or default_after
     limit = int(options.get("reddit_limit") or 25)
     gnews_when = options.get("google_when") or "7d"
 
@@ -468,6 +469,7 @@ def handle_reddit(url: str, options: dict[str, Any]) -> tuple[list[FeedCandidate
                 kind="reddit-comments",
                 description="Tracks new comments on this specific Reddit post via Arctic Shift RSS.",
                 recommended=True,
+                suggested_mirror_file=slugify_filename(f"reddit-{sub}-{post_id}-comments"),
                 badges=["Arctic Shift", "Post Comments"],
             )
         )
@@ -483,6 +485,7 @@ def handle_reddit(url: str, options: dict[str, Any]) -> tuple[list[FeedCandidate
                 url=sub_posts_url,
                 kind="reddit-posts",
                 description=f"Full post text & links for all new posts in r/{sub}.",
+                suggested_mirror_file=slugify_filename(f"reddit-{sub}"),
                 badges=["Arctic Shift", "Full Post Text"],
             )
         )
@@ -494,6 +497,7 @@ def handle_reddit(url: str, options: dict[str, Any]) -> tuple[list[FeedCandidate
                 url=build_google_news_url(f"reddit.com/r/{sub}", when=gnews_when),
                 kind="google-news",
                 description="Backup feed if Arctic Shift is temporarily rate-limited.",
+                suggested_mirror_file=slugify_filename(f"reddit-{sub}-gnews"),
                 badges=["Google News"],
             )
         )
@@ -555,6 +559,7 @@ def handle_reddit(url: str, options: dict[str, Any]) -> tuple[list[FeedCandidate
                 kind="reddit-posts",
                 description=f"Best drop-in replacement for r/{sub}. Includes full post body, author, and direct Reddit links.",
                 recommended=True,
+                suggested_mirror_file=slugify_filename(f"reddit-{sub}"),
                 badges=["Arctic Shift", "Full Post Text"],
             )
         )
@@ -570,6 +575,7 @@ def handle_reddit(url: str, options: dict[str, Any]) -> tuple[list[FeedCandidate
                 url=comments_url,
                 kind="reddit-comments",
                 description=f"Stream of new comments posted across r/{sub}.",
+                suggested_mirror_file=slugify_filename(f"reddit-{sub}-comments"),
                 badges=["Arctic Shift", "Comments"],
             )
         )
@@ -581,6 +587,7 @@ def handle_reddit(url: str, options: dict[str, Any]) -> tuple[list[FeedCandidate
                 url=build_google_news_url(f"reddit.com/r/{sub}", when=gnews_when),
                 kind="google-news",
                 description="Backup feed (titles & links only) if Arctic Shift hits rate limits.",
+                suggested_mirror_file=slugify_filename(f"reddit-{sub}-gnews"),
                 badges=["Google News"],
             )
         )
@@ -951,6 +958,11 @@ def discover_feeds(raw_url: str, options: dict[str, Any] | None = None) -> dict[
                 badges=["Google News", "Site-Wide"],
             )
         )
+
+    # Ensure every candidate has a suggested mirror filename
+    for c in candidates:
+        if not c.suggested_mirror_file:
+            c.suggested_mirror_file = slugify_filename(c.title or c.id)
 
     # Live-verify all candidates in parallel
     if verify and candidates:

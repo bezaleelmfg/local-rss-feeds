@@ -104,7 +104,7 @@ def fetch_bytes(url: str, timeout: int = 25, retries: int = 3) -> bytes:
         if code == 200 and body:
             return body
         last_code = code
-        if code in (429, 500, 502, 503, 504) and attempt + 1 < retries:
+        if code in (422, 429, 500, 502, 503, 504) and attempt + 1 < retries:
             wait = 20 * (attempt + 1)
             print(f"  HTTP {code} for {url}; retrying in {wait}s...", file=sys.stderr)
             time.sleep(wait)
@@ -117,7 +117,29 @@ def _extract_img_from_html_snippet(snippet: str) -> str:
     if not snippet:
         return ""
     m = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', snippet, re.IGNORECASE)
-    return html.unescape(m.group(1)).strip() if m else ""
+    if m:
+        return html.unescape(m.group(1)).strip()
+    # Also detect direct image links in Reddit/Arctic Shift posts (e.g. i.redd.it, i.imgur.com)
+    m2 = re.search(
+        r'https?://(?:i\.redd\.it|preview\.redd\.it|i\.imgur\.com)/[^\s"\'<>]+\.(?:jpe?g|png|gif|webp)(?:\?[^\s"\'<>]*)?',
+        snippet,
+        re.IGNORECASE,
+    )
+    return html.unescape(m2.group(0)).strip() if m2 else ""
+
+
+def _refresh_arctic_shift_after(url: str) -> str:
+    """Keep Arctic Shift `after=YYYY-MM-DD` within the last 7 days so busy subreddits don't 422 timeout."""
+    parsed = urllib.parse.urlparse(url)
+    if "arctic-shift.photon-reddit.com" not in parsed.netloc.lower():
+        return url
+    qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+    if "after" not in qs:
+        return url
+    fresh = (dt.date.today() - dt.timedelta(days=7)).isoformat()
+    qs["after"] = [fresh]
+    new_query = urllib.parse.urlencode(qs, doseq=True)
+    return urllib.parse.urlunparse(parsed._replace(query=new_query))
 
 
 def _extract_meta_image(html_text: str, page_url: str) -> str:
@@ -271,20 +293,25 @@ def enhance_rss(
         if not img_url and link.startswith(("http://", "https://")):
             missing_indices.append((idx, link))
 
-    # Pass 2: for non-TownNews feeds (WordPress, blogs, etc.), fetch og:image from article pages
-    # (Skip TownNews feeds to avoid tripping TownNews's strict per-IP 429 rate limit.)
+    # Pass 2: for non-TownNews/non-Reddit/non-GoogleNews feeds (WordPress, blogs, etc.), fetch og:image
+    skip_og_hosts = ("reddit.com", "news.google.com")
     if enable_og_fallback and missing_indices and not is_townnews:
-        to_fetch = missing_indices[:25]
-        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
-            future_map = {ex.submit(fetch_og_image, url): idx for idx, url in to_fetch}
-            for fut in concurrent.futures.as_completed(future_map):
-                idx = future_map[fut]
-                try:
-                    found = fut.result()
-                    if found:
-                        item_images[idx] = found
-                except Exception:
-                    pass
+        to_fetch = [
+            (i, u)
+            for i, u in missing_indices
+            if not any(h in urllib.parse.urlparse(u).netloc.lower() for h in skip_og_hosts)
+        ][:25]
+        if to_fetch:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+                future_map = {ex.submit(fetch_og_image, url): idx for idx, url in to_fetch}
+                for fut in concurrent.futures.as_completed(future_map):
+                    idx = future_map[fut]
+                    try:
+                        found = fut.result()
+                        if found:
+                            item_images[idx] = found
+                    except Exception:
+                        pass
 
     # Pass 3: attach enclosure + media:content + <img> in description AND content:encoded
     image_count = 0
@@ -334,7 +361,8 @@ def fetch_one(feed: dict, base_url: str, out_dir: pathlib.Path, jitter: bool = F
     cached_images = load_cached_item_images(self_url)
 
     try:
-        raw = fetch_bytes(src_url)
+        fetch_url = _refresh_arctic_shift_after(src_url)
+        raw = fetch_bytes(fetch_url)
         enhanced, items, images = enhance_rss(raw, self_url, title, cached_images=cached_images)
         out_path.write_bytes(enhanced)
         msg = f"OK ({items} items, {images} with images)"

@@ -26,7 +26,8 @@ class TestDiscoveryOffline(unittest.TestCase):
         self.assertEqual(res["meta"]["reddit_type"], "subreddit")
         urls = [c["url"] for c in res["candidates"]]
         self.assertTrue(any("arctic-shift.photon-reddit.com/api/posts/search?subreddit=GooglePixel" in u for u in urls))
-        self.assertTrue(any("format=rss" in u and "after=2026-11-01" in u for u in urls))
+        self.assertTrue(any("format=rss" in u and "after=" in u for u in urls))
+        self.assertTrue(all(c["suggested_mirror_file"].endswith(".xml") for c in res["candidates"]))
         self.assertTrue(any("news.google.com/rss/search" in u for u in urls))
 
     def test_reddit_post_candidates(self):

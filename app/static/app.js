@@ -215,9 +215,7 @@
       if (!c.verified) badges.push(`<span class="badge badge-err">Unverified (HTTP ${c.status_code || "?"})</span>`);
       (c.badges || []).forEach((b) => badges.push(`<span class="badge ${badgeClass(b)}">${esc(b)}</span>`));
 
-      const mirrorBtn = (c.verified && c.kind !== "google-news" && !c.kind.startsWith("reddit"))
-        ? `<button class="secondary-btn" data-action="mirror">Add to GitHub Mirror</button>`
-        : "";
+      const mirrorBtn = `<button class="secondary-btn" data-action="mirror" title="Mirror this feed via GitHub Actions + Pages (adds caching, retries, and embedded images)">Add to GitHub Mirror</button>`;
 
       const previewBtn = (c.preview && c.preview.length)
         ? `<button class="ghost-btn" data-action="toggle-preview">${idx === 0 ? "Hide" : "Show"} Preview (${c.preview.length})</button>`
@@ -702,6 +700,13 @@
     }));
     downloadOpml(items, "RSS Feed Studio History");
   });
+
+  // Default Reddit 'after' date dynamically to 7 days ago to keep Arctic Shift fast
+  const afterInput = $("#optRedditAfter");
+  if (afterInput) {
+    const d = new Date(Date.now() - 7 * 86400 * 1000);
+    afterInput.value = d.toISOString().slice(0, 10);
+  }
 
   // Initial load
   loadMirror();
