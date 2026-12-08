@@ -35,6 +35,11 @@
       "file": "cachevalleydaily-news.xml",
       "title": "CVD \u2014 News",
       "url": "https://www.cachevalleydaily.com/search/?f=rss&t=article&c=news&l=50&s=start_time&sd=desc"
+    },
+    {
+      "file": "cachevalleydaily-arts-and-entertainment.xml",
+      "title": "CVD \u2014 Arts_And_Entertainment",
+      "url": "https://www.cachevalleydaily.com/search/?f=rss&t=article&c=arts_and_entertainment&l=50&s=start_time&sd=desc"
     }
   ]
 }
