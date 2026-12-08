@@ -8,7 +8,7 @@ If a question needs detail that is not stated here, reply: NOT IN BRIEF - see <d
 - Project lives at `E:\Projects\RSS Feeds` and is backed by public GitHub repo `bezaleelmfg/local-rss-feeds` (`main` branch).
 - **RSS Feed Studio** Windows desktop app is built (`app/` + `Launch-RSSFeedStudio.vbs`) with Desktop (`E:\Desktop\RSS Feed Studio.lnk`) and Start Menu shortcuts. Runs on Python 3 stdlib + Edge App Mode (no pip dependencies, zero console window).
 - App supports auto-discovery & live verification for general websites, TownNews/BLOX local papers (with EU geo-block detection & 1-click GitHub Mirror deploy), YouTube channels, GitHub repos, Google News fallbacks, and full Reddit support (subreddits, individual Reddit post comments via Arctic Shift `comments/search?link_id=...`, users, searches, mobile `/s/` share links), plus Bulk Converter / OPML export and private local History (`%LOCALAPPDATA%\RSSFeedStudio\`).
-- GitHub Actions + GitHub Pages (`https://bezaleelmfg.github.io/local-rss-feeds/`) mirrors 5 US local news RSS feeds every 30 minutes with embedded article images (`hjnews-all.xml`, `hjnews-news.xml`, `hjnews-opinion.xml`, `hjnews-local-events.xml`, `cachevalleydaily.xml`).
+- GitHub Actions + GitHub Pages (`https://bezaleelmfg.github.io/local-rss-feeds/`) mirrors 10 local news & campus RSS feeds every 30 minutes (`feeds.json`) with embedded article images (`<enclosure>`, `<media:content>`, and `<img>` in `<description>` + `<content:encoded>`), automatically fetching article `og:image` tags for non-TownNews/WordPress feeds like `usustatesman-feed.xml`.
 - `legacy.com/us/obituaries/hjnews/browse` has no native RSS feed and uses a verified Google News RSS URL (titles/links only).
 - Reddit shut down native public `.rss` endpoints on 2026-11-13; Arctic Shift RSS (`format=rss` with `after=2026-11-01`) is the primary replacement.
 
@@ -30,13 +30,13 @@ If a question needs detail that is not stated here, reply: NOT IN BRIEF - see <d
 - Desktop app entry: `Launch-RSSFeedStudio.vbs` -> `pythonw.exe app\server.py` (Edge App Mode; private history/profile in `%LOCALAPPDATA%\RSSFeedStudio\`)
 - Unit tests: `python -m unittest discover -s tests -v` (7 offline tests in `tests/test_discovery.py`)
 - GitHub repo: `https://github.com/bezaleelmfg/local-rss-feeds` (account `bezaleelmfg`, public, branch `main`, GitHub Pages `build_type: workflow`)
-- Live Pages base URL: `https://bezaleelmfg.github.io/local-rss-feeds/` (`hjnews-all.xml`, `hjnews-news.xml`, `hjnews-opinion.xml`, `hjnews-local-events.xml`, `cachevalleydaily.xml`)
+- Live Pages base URL: `https://bezaleelmfg.github.io/local-rss-feeds/` (status page at `/`; 10 mirrored feeds defined in `feeds.json`)
 - Feed list config: `feeds.json`; fetcher: `scripts/fetch_feeds.py`; workflow: `.github/workflows/update-feeds.yml` (runs every 30 min)
 
 ## 5. Recent changes (last ~14 days)
 - 2026-11-30: Researched Reddit's 2026-11-13 RSS shutdown; verified Arctic Shift RSS URLs and generated links for 21 Android/Google subreddits.
 - 2026-12-01: Verified native BLOX RSS URLs for `hjnews.com` and `cachevalleydaily.com`; identified TownNews EU geo-blocking (`X-IPCountry`) and provided Google News RSS fallbacks.
-- 2026-12-08: Built and deployed `bezaleelmfg/local-rss-feeds` GitHub Actions + Pages mirror with embedded article images; moved project to `E:\Projects\RSS Feeds` with Handoff Tools docs; built **RSS Feed Studio** Windows desktop app (`app/`) with Reddit post/subreddit/user/search support, TownNews/general RSS auto-discovery (including cross-domain redirect & Legacy.com partner obituary detection), live article image previews, GitHub Mirror Manager, Bulk/OPML exporter, option help tooltips & descriptions, live deploy watcher, and Desktop/Start Menu shortcuts; Jeff added `hjnews-local-events.xml` via the app (verified live: 50 items, 27 with images).
+- 2026-12-08: Built and deployed `bezaleelmfg/local-rss-feeds` GitHub Actions + Pages mirror with embedded article images; moved project to `E:\Projects\RSS Feeds` with Handoff Tools docs; built **RSS Feed Studio** Windows desktop app (`app/`) with Reddit post/subreddit/user/search support, TownNews/general RSS auto-discovery (including cross-domain redirect & Legacy.com partner obituary detection), live article image previews, GitHub Mirror Manager, Bulk/OPML exporter, option help tooltips & descriptions, live deploy watcher, and Desktop/Start Menu shortcuts; added automatic `og:image` enrichment + `<content:encoded>` image injection in `scripts/fetch_feeds.py` (fixed `usustatesman-feed.xml` from 0/10 to 10/10 images).
 
 ## 6. Where to look (full docs)
 - Mirror architecture, script behavior, and workflow jobs -> `HANDOFF.md` section "1. Architecture (GitHub Actions + GitHub Pages mirror)"

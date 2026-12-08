@@ -48,7 +48,7 @@ jobs:
 
       - name: Fetch ${{ matrix.feed }}
         continue-on-error: true
-        run: python3 scripts/fetch_feeds.py --only "${{ matrix.feed }}" --out-dir dist
+        run: python3 scripts/fetch_feeds.py --only "${{ matrix.feed }}" --out-dir dist --jitter
 
       - name: Upload feed output
         uses: actions/upload-artifact@v4
