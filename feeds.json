@@ -47,9 +47,9 @@
       "url": "https://www.cachevalleydaily.com/search/?f=rss&t=article&c=obituaries&l=50&s=start_time&sd=desc"
     },
     {
-      "file": "usustatesman-2.xml",
-      "title": "The Utah Statesman \u00bb News Category Feed",
-      "url": "https://usustatesman.com/category/news/feed/"
+      "file": "usustatesman-feed.xml",
+      "title": "The Utah Statesman \u00bb Feed",
+      "url": "https://usustatesman.com/feed/"
     }
   ]
 }
