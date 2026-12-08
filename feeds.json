@@ -20,6 +20,11 @@
       "file": "cachevalleydaily.xml",
       "title": "Cache Valley Daily - All Articles",
       "url": "https://www.cachevalleydaily.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc"
+    },
+    {
+      "file": "hjnews-local-events.xml",
+      "title": "The Herald Journal \u2014 Local Events",
+      "url": "https://www.hjnews.com/search/?f=rss&t=article&c=local-events&l=50&s=start_time&sd=desc"
     }
   ]
 }
