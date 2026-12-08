@@ -8,6 +8,7 @@ import html
 import json
 import pathlib
 import sys
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -37,10 +38,34 @@ HEADERS = {
 }
 
 
-def fetch_bytes(url: str, timeout: int = 25) -> bytes:
-    req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+def fetch_bytes(url: str, timeout: int = 25, retries: int = 3) -> bytes:
+    last_exc: Exception | None = None
+    for attempt in range(retries):
+        req = urllib.request.Request(url, headers=HEADERS)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code in (429, 500, 502, 503, 504) and attempt + 1 < retries:
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                try:
+                    wait = int(retry_after) if retry_after else 15 * (attempt + 1)
+                except ValueError:
+                    wait = 15 * (attempt + 1)
+                wait = max(5, min(wait, 60))
+                print(f"  HTTP {exc.code} for {url}; retrying in {wait}s...", file=sys.stderr)
+                time.sleep(wait)
+                continue
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if attempt + 1 < retries:
+                time.sleep(10)
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
 
 
 def enhance_rss(raw_xml: bytes, self_url: str, feed_title: str) -> tuple[bytes, int, int]:
@@ -171,7 +196,9 @@ def main() -> int:
     statuses: list[dict] = []
     any_succeeded = False
 
-    for feed in cfg["feeds"]:
+    for idx, feed in enumerate(cfg["feeds"]):
+        if idx > 0:
+            time.sleep(6)
         filename = feed["file"]
         title = feed["title"]
         src_url = feed["url"]
