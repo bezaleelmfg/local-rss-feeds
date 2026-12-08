@@ -1,0 +1,25 @@
+{
+  "site_base_url": "https://bezaleelmfg.github.io/local-rss-feeds",
+  "feeds": [
+    {
+      "file": "hjnews-all.xml",
+      "title": "The Herald Journal - All Articles",
+      "url": "https://www.hjnews.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc"
+    },
+    {
+      "file": "hjnews-news.xml",
+      "title": "The Herald Journal - Local News",
+      "url": "https://www.hjnews.com/search/?f=rss&t=article&c=news&l=50&s=start_time&sd=desc"
+    },
+    {
+      "file": "hjnews-opinion.xml",
+      "title": "The Herald Journal - Opinion",
+      "url": "https://www.hjnews.com/search/?f=rss&t=article&c=opinion*&l=50&s=start_time&sd=desc"
+    },
+    {
+      "file": "cachevalleydaily.xml",
+      "title": "Cache Valley Daily - All Articles",
+      "url": "https://www.cachevalleydaily.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc"
+    }
+  ]
+}
