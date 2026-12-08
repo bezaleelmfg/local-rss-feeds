@@ -30,6 +30,11 @@
       "file": "hjnews-obituaries.xml",
       "title": "hjnews.com \u2014 Obituaries (Native with Images)",
       "url": "https://www.hjnews.com/search/?f=rss&t=article&c=obituaries&l=50&s=start_time&sd=desc"
+    },
+    {
+      "file": "cachevalleydaily-news.xml",
+      "title": "CVD \u2014 News",
+      "url": "https://www.cachevalleydaily.com/search/?f=rss&t=article&c=news&l=50&s=start_time&sd=desc"
     }
   ]
 }
