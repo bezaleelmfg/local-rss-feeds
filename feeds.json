@@ -14,7 +14,7 @@
     {
       "file": "hjnews-opinion.xml",
       "title": "The Herald Journal - Opinion",
-      "url": "https://www.hjnews.com/search/?f=rss&t=article&c=opinion*&l=50&s=start_time&sd=desc"
+      "url": "https://www.hjnews.com/search/?f=rss&t=article&c=opinion&l=50&s=start_time&sd=desc"
     },
     {
       "file": "cachevalleydaily.xml",

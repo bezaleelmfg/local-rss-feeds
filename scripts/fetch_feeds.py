@@ -8,6 +8,8 @@ import datetime as dt
 import html
 import json
 import pathlib
+import shutil
+import subprocess
 import sys
 import time
 import urllib.error
@@ -39,34 +41,53 @@ HEADERS = {
 }
 
 
+def _fetch_once(url: str, timeout: int = 25) -> tuple[int, bytes]:
+    if shutil.which("curl"):
+        cmd = [
+            "curl",
+            "-sS",
+            "-L",
+            "--max-time",
+            str(timeout),
+            "-A",
+            HEADERS["User-Agent"],
+            "-H",
+            f"Accept: {HEADERS['Accept']}",
+            "-H",
+            f"Accept-Language: {HEADERS['Accept-Language']}",
+            "-w",
+            "\n%{http_code}",
+            url,
+        ]
+        res = subprocess.run(cmd, capture_output=True)
+        if res.returncode == 0 and b"\n" in res.stdout:
+            body, code_bytes = res.stdout.rsplit(b"\n", 1)
+            try:
+                return int(code_bytes.strip()), body
+            except ValueError:
+                pass
+    req = urllib.request.Request(url, headers=HEADERS)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, b""
+
+
 def fetch_bytes(url: str, timeout: int = 25, retries: int = 3) -> bytes:
-    last_exc: Exception | None = None
+    last_code = 0
     for attempt in range(retries):
-        req = urllib.request.Request(url, headers=HEADERS)
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return resp.read()
-        except urllib.error.HTTPError as exc:
-            last_exc = exc
-            if exc.code in (429, 500, 502, 503, 504) and attempt + 1 < retries:
-                retry_after = exc.headers.get("Retry-After") if exc.headers else None
-                try:
-                    wait = int(retry_after) if retry_after else 25 * (attempt + 1)
-                except ValueError:
-                    wait = 25 * (attempt + 1)
-                wait = max(10, min(wait, 65))
-                print(f"  HTTP {exc.code} for {url}; retrying in {wait}s...", file=sys.stderr)
-                time.sleep(wait)
-                continue
-            raise
-        except Exception as exc:
-            last_exc = exc
-            if attempt + 1 < retries:
-                time.sleep(10)
-                continue
-            raise
-    assert last_exc is not None
-    raise last_exc
+        code, body = _fetch_once(url, timeout=timeout)
+        if code == 200 and body:
+            return body
+        last_code = code
+        if code in (429, 500, 502, 503, 504) and attempt + 1 < retries:
+            wait = 20 * (attempt + 1)
+            print(f"  HTTP {code} for {url}; retrying in {wait}s...", file=sys.stderr)
+            time.sleep(wait)
+            continue
+        raise urllib.error.HTTPError(url, code, f"HTTP {code}", {}, None)
+    raise urllib.error.HTTPError(url, last_code, f"HTTP {last_code}", {}, None)
 
 
 def enhance_rss(raw_xml: bytes, self_url: str, feed_title: str) -> tuple[bytes, int, int]:
