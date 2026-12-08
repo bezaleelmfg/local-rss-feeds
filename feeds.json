@@ -160,6 +160,66 @@
       "file": "reddit-smartlauncher.xml",
       "title": "r/smartlauncher",
       "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=smartlauncher&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androidwatch.xml",
+      "title": "r/AndroidWatch",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=AndroidWatch&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androidwatchfaces.xml",
+      "title": "r/androidwatchfaces",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=androidwatchfaces&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-androidwear.xml",
+      "title": "r/AndroidWear",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=AndroidWear&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-googlewearos.xml",
+      "title": "r/GoogleWearOS",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=GoogleWearOS&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-pixelwatch.xml",
+      "title": "r/PixelWatch",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=PixelWatch&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-pujieblack.xml",
+      "title": "r/PujieBlack",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=PujieBlack&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-smartwatch.xml",
+      "title": "r/smartwatch",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=smartwatch&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-wearos.xml",
+      "title": "r/WearOS",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=WearOS&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-wearoscreatives.xml",
+      "title": "r/WearOSCreatives",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=WearOSCreatives&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-wearosdev.xml",
+      "title": "r/WearOSDev",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=WearOSDev&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-wearosdeveloper.xml",
+      "title": "r/WearOSDeveloper",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=WearOSDeveloper&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "reddit-wearosmods.xml",
+      "title": "r/wearosmods",
+      "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=wearosmods&sort=desc&after=2026-12-01&limit=25&format=rss"
     }
   ]
 }
