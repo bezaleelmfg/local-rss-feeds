@@ -1,0 +1,64 @@
+# HANDOFF - RSS Feeds
+
+Full reference for Inoreader RSS feed workarounds, mirrored local news feeds, and Reddit replacements.
+
+## 1. Architecture (GitHub Actions + GitHub Pages mirror)
+
+- **Local folder:** `E:\Projects\RSS Feeds`
+- **GitHub repository:** https://github.com/bezaleelmfg/local-rss-feeds (intentionally **public** for free GitHub Pages + unlimited Actions minutes)
+- **Live Pages site:** https://bezaleelmfg.github.io/local-rss-feeds/
+- **Config:** `feeds.json` lists every mirrored feed (`file`, `title`, `url`).
+- **Script:** `scripts/fetch_feeds.py` (Python 3 stdlib only, calls `curl` for HTTP/2 with `urllib` fallback).
+  - Enhances each `<item>` that has an image `<enclosure>` (or `media:content` / `media:thumbnail`) by ensuring `<media:content medium="image">` exists and prepending `<p><img src="..." alt="" /></p>` to `<description>` so Inoreader displays article thumbnails in all views.
+  - Rewrites `<atom:link rel="self">` to the GitHub Pages URL.
+  - On upstream fetch error, downloads the previously published XML from GitHub Pages so transient 429/5xx errors never erase a feed.
+- **Workflow:** `.github/workflows/update-feeds.yml`
+  - Schedule: every 30 minutes (`cron: "*/30 * * * *"`), plus `workflow_dispatch` and `push` to `main` when `feeds.json`, `scripts/fetch_feeds.py`, or the workflow file changes.
+  - Jobs: `plan` (reads `feeds.json` into matrix) -> `fetch` (one `ubuntu-latest` runner per feed in parallel) -> `build` (merges artifacts, generates `index.html`, uploads Pages artifact) -> `deploy` (`actions/deploy-pages@v4`).
+  - Note: `build` and `deploy` must remain separate jobs (`deploy` `needs: build`) so `deploy-pages` reliably sees the uploaded `github-pages` artifact.
+
+## 2. Mirrored Local News Feeds (with article images)
+
+Why mirrored: `hjnews.com` (The Herald Journal) and `cachevalleydaily.com` (Cache Valley Daily) both run on TownNews/BLOX CMS with `Vary: X-IPCountry` (geo-blocking EU IPs for GDPR; `hjnews.com` also sits behind Cloudflare). Inoreader's crawlers run from Europe and get blocked when polling the native TownNews RSS URLs directly.
+
+Mirrored Inoreader URLs (all 4 verified live on 2026-12-08):
+
+| Feed | Mirrored Inoreader URL | Native Source | Verified Counts (2026-12-08) |
+| --- | --- | --- | --- |
+| The Herald Journal — All Articles | https://bezaleelmfg.github.io/local-rss-feeds/hjnews-all.xml | `https://www.hjnews.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc` | 50 items, 47 with images |
+| The Herald Journal — Local News | https://bezaleelmfg.github.io/local-rss-feeds/hjnews-news.xml | `https://www.hjnews.com/search/?f=rss&t=article&c=news&l=50&s=start_time&sd=desc` | 50 items, 33 with images |
+| The Herald Journal — Opinion | https://bezaleelmfg.github.io/local-rss-feeds/hjnews-opinion.xml | `https://www.hjnews.com/search/?f=rss&t=article&c=opinion&l=50&s=start_time&sd=desc` | 50 items, 26 with images |
+| Cache Valley Daily — All Articles | https://bezaleelmfg.github.io/local-rss-feeds/cachevalleydaily.xml | `https://www.cachevalleydaily.com/search/?f=rss&t=article&l=50&s=start_time&sd=desc` | 50 items, 41 with images |
+
+## 3. Non-Mirrored Feeds (Google News RSS)
+
+These pages have no native TownNews article RSS feed (Legacy.com has no native RSS; `hjnews.com/local-events/` embeds an Evvnt calendar widget). Verified live via Google News RSS (titles & links only, no embedded images):
+
+- **Herald Journal Obituaries (Legacy.com):**
+  https://news.google.com/rss/search?q=site:legacy.com/us/obituaries/hjnews+when:7d&hl=en-US&gl=US&ceid=US:en
+- **Herald Journal Local Events:**
+  https://news.google.com/rss/search?q=site:hjnews.com/local-events+when:14d&hl=en-US&gl=US&ceid=US:en
+
+*(Google News fallbacks for the mirrored sites, if ever needed: `site:hjnews.com+when:7d`, `site:hjnews.com/news+when:7d`, `site:hjnews.com/opinion+when:14d`, `site:cachevalleydaily.com+when:7d`.)*
+
+## 4. Reddit RSS Workaround (Arctic Shift)
+
+Reddit permanently shut down native public `.rss` endpoints on **2026-11-13** (and unauthenticated `.json` returns `403 Blocked`).
+
+Working drop-in replacement using Arctic Shift (verified live on 2026-11-30; returns valid RSS 2.0 XML with full post HTML, direct Reddit links, and ~2–3 min lag):
+- Pattern: `https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=<NAME>&sort=desc&after=2026-11-01&limit=25&format=rss`
+- Keep `after=2026-11-01` (any fixed recent ISO date): omitting `after=` caused `422 Timeout` or ~17s responses; bounding it makes queries fast while `sort=desc` continues returning newest posts.
+- Subreddit casing is preserved in `<title>` (verified with `GooglePixel`).
+
+Configured subreddits (21):
+- `Android`, `AndroidHelp`, `AndroidPC`, `AndroidPreviews`, `AndroidQuestions`, `Androidheadunits`, `GooglePixel`, `RootAndroid`, `ShizukuforAndroid`, `android_beta`, `android_devs`, `androidapps`, `androiddev`, `androidroot`, `beta`, `droidappshowcase`, `fossdroid`, `google`, `livewallpapers`, `pixel_phones`, `smartlauncher`
+
+Fallback for Reddit if Arctic Shift rate-limits Inoreader:
+- Google News RSS: `https://news.google.com/rss/search?q=site:reddit.com/r/<NAME>+when:7d&hl=en-US&gl=US&ceid=US:en`
+- Personal Cloudflare Worker: `iamfromreallife/cloudfaredredditfeeds` on GitHub.
+
+## 5. Troubleshooting Notes
+
+- **TownNews HTTP 429 on GitHub Actions:** Fetching multiple `hjnews.com` feeds sequentially from one runner IP (or using Python `urllib` + wildcard `c=opinion*`) triggered HTTP 429. Splitting into one matrix job per feed + using `curl` (HTTP/2) + exact `c=opinion` resolved it cleanly (all 4 feeds succeeded on run `48146533342`).
+- **GitHub Pages `No artifacts named "github-pages"`:** Occurred when `upload-pages-artifact@v3` and `deploy-pages@v4` ran in the same job. Splitting `build` and `deploy` (`needs: build`) fixed it.
+- **Cache Valley Daily old `/feed/` URL:** Returns HTTP 404 because they migrated from WordPress to TownNews/BLOX CMS.
