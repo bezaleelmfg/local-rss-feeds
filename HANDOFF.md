@@ -73,3 +73,14 @@ Fallback for Reddit if Arctic Shift rate-limits Inoreader:
 - **Private local state:** History (`history.json`) and Edge app profile live strictly in `%LOCALAPPDATA%\RSSFeedStudio\` so nothing personal is ever committed to the public GitHub repo.
 - **Shortcuts:** Created on Desktop (`E:\Desktop\RSS Feed Studio.lnk`) and Start Menu Programs (`...\Start Menu\Programs\RSS Feed Studio.lnk`).
 
+## 7. Public Telegram Channel Mirroring
+
+- **How it works:** Public Telegram broadcast channels expose a static web preview at `https://t.me/s/<handle>`. `scripts/fetch_feeds.py` detects any `t.me/<handle>` or `t.me/s/<handle>` entry in `feeds.json`, fetches the web preview HTML, and parses each `tgme_widget_message_wrap` into an RSS 2.0 `<item>` (newest first):
+  - Extracts main post text (`tgme_widget_message_text js-message_text`, skipping reply quotes), unwraps Telegram emoji `<i>` tags, strips inline `onclick` confirmations.
+  - Embeds photos (`tgme_widget_message_photo_wrap`), video thumbnails (`tgme_widget_message_video_thumb`), and link preview images (`link_preview_image`) as `<img src="...">`, `<enclosure>`, and `<media:content>`.
+  - Lists attached files (`tgme_widget_message_document_title` + size) for beta/CI APK channels.
+- **Limitations:** Works only for **public broadcast channels** with `t.me/s/` previews. Telegram group chats and private channels do not expose `t.me/s/` previews and cannot be mirrored.
+- **RSS Feed Studio support:** Pasting `@handle` or `https://t.me/<handle>` in Discover live-verifies whether the channel has a public preview, shows recent posts/thumbnails, and offers 1-click **Add to GitHub Mirror** (`tg-<handle>.xml`).
+- **Currently mirrored channels (13):** `tg-ksunext.xml`, `tg-mmrlapp.xml`, `tg-mmrlci.xml`, `tg-shizukuapp.xml`, `tg-appmanagerchannel.xml`, `tg-inure-app-manager.xml`, `tg-swiftbackupupdates.xml`, `tg-drdsprojects.xml`, `tg-lsposed.xml`, `tg-lsposedarchives.xml`, `tg-droidify.xml`, `tg-smartlauncher.xml`, `tg-osmand-news.xml`.
+
+
