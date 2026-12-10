@@ -177,7 +177,7 @@
     if (t.includes("verified") || t.includes("images")) return "badge-ok";
     if (t.includes("geo-blocked") || t.includes("mirror")) return "badge-warn";
     if (t.includes("arctic") || t.includes("recommended") || t.includes("post comments")) return "badge-accent";
-    if (t.includes("google") || t.includes("youtube") || t.includes("github")) return "badge-info";
+    if (t.includes("google") || t.includes("youtube") || t.includes("github") || t.includes("telegram")) return "badge-info";
     return "";
   }
 

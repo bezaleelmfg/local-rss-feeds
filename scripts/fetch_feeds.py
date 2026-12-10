@@ -97,10 +97,10 @@ def _fetch_once(url: str, timeout: int = 25, accept: str = HEADERS["Accept"], ma
         return 0, b""
 
 
-def fetch_bytes(url: str, timeout: int = 25, retries: int = 3) -> bytes:
+def fetch_bytes(url: str, timeout: int = 25, retries: int = 3, accept: str = HEADERS["Accept"]) -> bytes:
     last_code = 0
     for attempt in range(retries):
-        code, body = _fetch_once(url, timeout=timeout)
+        code, body = _fetch_once(url, timeout=timeout, accept=accept)
         if code == 200 and body:
             return body
         last_code = code
@@ -368,6 +368,249 @@ def build_rss_from_arctic_shift_json(
     return xml_out, item_count, image_count
 
 
+def _extract_telegram_handle(url: str) -> str:
+    """Return the public Telegram channel handle from t.me/<handle> or t.me/s/<handle>, or ''."""
+    parsed = urllib.parse.urlparse(url)
+    host = parsed.netloc.lower().removeprefix("www.")
+    if host not in ("t.me", "telegram.me", "telegram.dog"):
+        return ""
+    parts = [p for p in parsed.path.strip("/").split("/") if p]
+    if not parts:
+        return ""
+    if parts[0].lower() == "s" and len(parts) >= 2:
+        handle = parts[1]
+    else:
+        handle = parts[0]
+    if handle.startswith("+") or handle.lower() in ("joinchat", "addstickers", "share", "proxy", "socks"):
+        return ""
+    return handle if re.fullmatch(r"[A-Za-z0-9_]{3,64}", handle) else ""
+
+
+def _is_telegram_channel_url(url: str) -> bool:
+    return bool(_extract_telegram_handle(url))
+
+
+def _to_telegram_preview_url(url: str) -> str:
+    handle = _extract_telegram_handle(url)
+    return f"https://t.me/s/{handle}" if handle else url
+
+
+def _clean_telegram_html(snippet: str) -> str:
+    """Normalize Telegram widget HTML into clean RSS-friendly HTML."""
+    if not snippet:
+        return ""
+    # Replace Telegram emoji wrappers <i class="emoji" ...><b>😅</b></i> with raw emoji text
+    cleaned = re.sub(
+        r'<i\b[^>]*class=["\'][^"\']*\bemoji\b[^"\']*["\'][^>]*>(.*?)</i>',
+        lambda m: re.sub(r"</?b>", "", m.group(1)),
+        snippet,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    # Remove inline onclick confirm handlers
+    cleaned = re.sub(r'\s+onclick="[^"]*"', "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s+onclick='[^']*'", "", cleaned, flags=re.IGNORECASE)
+    # Fix protocol-relative URLs
+    cleaned = cleaned.replace('href="//', 'href="https://').replace('src="//', 'src="https://')
+    return cleaned.strip()
+
+
+def _extract_balanced_div_inner(block: str, open_tag_pattern: str) -> str:
+    """Extract inner HTML of the first <div> matching open_tag_pattern, handling nested <div>s."""
+    m = re.search(open_tag_pattern, block, re.IGNORECASE | re.DOTALL)
+    if not m:
+        return ""
+    pos = m.end()
+    depth = 1
+    for tok in re.finditer(r"<(/?)div\b[^>]*>", block[pos:], re.IGNORECASE):
+        if tok.group(1) == "/":
+            depth -= 1
+            if depth == 0:
+                return block[pos : pos + tok.start()]
+        else:
+            depth += 1
+    return ""
+
+
+def _html_to_plain_text(snippet: str) -> str:
+    if not snippet:
+        return ""
+    txt = re.sub(r"<br\s*/?>", "\n", snippet, flags=re.IGNORECASE)
+    txt = re.sub(r"</p>", "\n", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"<[^>]+>", "", txt)
+    txt = html.unescape(txt)
+    lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in txt.splitlines()]
+    return "\n".join(ln for ln in lines if ln)
+
+
+def parse_telegram_channel_html(raw_html: str, handle: str) -> tuple[str, list[dict]]:
+    """Parse a public Telegram channel web preview (t.me/s/<handle>) into structured posts (newest first)."""
+    ch_title = f"@{handle}"
+    m_ch = re.search(
+        r'<div[^>]*class=["\'][^"\']*tgme_channel_info_header_title[^"\']*["\'][^>]*>(.*?)</div>',
+        raw_html,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if m_ch:
+        parsed_title = _html_to_plain_text(m_ch.group(1)).strip()
+        if parsed_title:
+            ch_title = parsed_title
+
+    blocks = re.split(r'(?=<div\s+class="tgme_widget_message_wrap\b)', raw_html)[1:]
+    posts: list[dict] = []
+
+    for block in reversed(blocks):
+        m_post = re.search(r'data-post="([^"]+)"', block)
+        if not m_post:
+            continue
+        post_id = m_post.group(1).strip()
+        post_link = f"https://t.me/{post_id}"
+
+        # Timestamp
+        pub_dt = dt.datetime.now(dt.timezone.utc)
+        m_time = re.search(r'<time[^>]+datetime="([^"]+)"', block)
+        if m_time:
+            try:
+                pub_dt = dt.datetime.fromisoformat(m_time.group(1).replace("Z", "+00:00"))
+                if pub_dt.tzinfo is None:
+                    pub_dt = pub_dt.replace(tzinfo=dt.timezone.utc)
+            except ValueError:
+                pass
+
+        # Main message body (specifically js-message_text, NOT js-message_reply_text)
+        raw_text_html = _extract_balanced_div_inner(
+            block,
+            r'<div[^>]*class="[^"]*\btgme_widget_message_text\b[^"]*\bjs-message_text\b[^"]*"[^>]*>',
+        )
+        body_html = _clean_telegram_html(raw_text_html)
+        plain_text = _html_to_plain_text(body_html)
+
+        # Attached documents (e.g. APK / ZIP files in beta & CI channels)
+        docs: list[tuple[str, str]] = []
+        for m_doc in re.finditer(
+            r'<div[^>]*class="[^"]*tgme_widget_message_document_title[^"]*"[^>]*>(.*?)</div>'
+            r'(?:\s*<div[^>]*class="[^"]*tgme_widget_message_document_extra[^"]*"[^>]*>(.*?)</div>)?',
+            block,
+            re.IGNORECASE | re.DOTALL,
+        ):
+            dname = _html_to_plain_text(m_doc.group(1))
+            dextra = _html_to_plain_text(m_doc.group(2) or "")
+            if dname:
+                docs.append((dname, dextra))
+
+        # Photos, video thumbnails, and link preview images (exclude user avatar & reply thumb)
+        images: list[str] = []
+        seen_imgs: set[str] = set()
+        for pat in (
+            r'class="[^"]*\btgme_widget_message_photo_wrap\b[^"]*"[^>]*style="[^"]*background-image:url\(\'([^\']+)\'\)',
+            r'class="[^"]*\btgme_widget_message_video_thumb\b[^"]*"[^>]*style="[^"]*background-image:url\(\'([^\']+)\'\)',
+            r'class="[^"]*\blink_preview_image\b[^"]*"[^>]*style="[^"]*background-image:url\(\'([^\']+)\'\)',
+        ):
+            for m_img in re.finditer(pat, block, re.IGNORECASE):
+                img_u = html.unescape(m_img.group(1)).strip()
+                if img_u.startswith("//"):
+                    img_u = "https:" + img_u
+                if img_u.startswith(("http://", "https://")) and img_u not in seen_imgs:
+                    seen_imgs.add(img_u)
+                    images.append(img_u)
+
+        # Skip empty service notices (e.g. "Channel photo updated")
+        if not plain_text and not docs and not images:
+            continue
+
+        # Build concise RSS item title
+        if plain_text:
+            first_line = plain_text.splitlines()[0].strip()
+            item_title = first_line[:110].rstrip() + ("…" if len(first_line) > 110 else "")
+        elif docs:
+            item_title = docs[0][0]
+        else:
+            item_title = f"{ch_title} — Post #{post_id.split('/')[-1]}"
+
+        posts.append(
+            {
+                "id": post_id,
+                "link": post_link,
+                "title": item_title,
+                "pub_dt": pub_dt,
+                "body_html": body_html,
+                "plain_text": plain_text,
+                "docs": docs,
+                "images": images,
+            }
+        )
+
+    return ch_title, posts
+
+
+def build_rss_from_telegram_html(
+    raw_html_bytes: bytes, self_url: str, feed_title: str, src_url: str
+) -> tuple[bytes, int, int]:
+    """Convert a public Telegram channel web preview (t.me/s/<handle>) into rich RSS 2.0 XML."""
+    handle = _extract_telegram_handle(src_url)
+    html_text = raw_html_bytes.decode("utf-8", errors="ignore")
+    ch_title, posts = parse_telegram_channel_html(html_text, handle)
+    if not posts:
+        raise ValueError(f"No public Telegram posts found for @{handle} (group chat or private channel?)")
+
+    channel_link = f"https://t.me/s/{handle}"
+    rss = ET.Element("rss", {"version": "2.0"})
+    channel = ET.SubElement(rss, "channel")
+    ET.SubElement(channel, "title").text = feed_title or ch_title
+    ET.SubElement(channel, "link").text = channel_link
+    ET.SubElement(channel, "description").text = f"Telegram public channel @{handle} ({ch_title})"
+    ET.SubElement(
+        channel,
+        f"{{{ATOM_NS}}}link",
+        {"href": self_url, "rel": "self", "type": "application/rss+xml"},
+    )
+
+    image_count = 0
+    for post in posts:
+        parts: list[str] = []
+        for img in post["images"]:
+            parts.append(f'<p><img src="{html.escape(img, quote=True)}" alt="" /></p>')
+        if post["body_html"]:
+            parts.append(f'<div>{post["body_html"]}</div>')
+        if post["docs"]:
+            doc_items = "".join(
+                f"<li><strong>{html.escape(name)}</strong>"
+                + (f" ({html.escape(extra)})" if extra else "")
+                + "</li>"
+                for name, extra in post["docs"]
+            )
+            parts.append(f"<p><strong>Attachments:</strong></p><ul>{doc_items}</ul>")
+        parts.append(
+            f'<p><small>Telegram @{html.escape(handle)} &bull; '
+            f'<a href="{html.escape(post["link"], quote=True)}">Open in Telegram</a></small></p>'
+        )
+
+        item = ET.SubElement(channel, "item")
+        guid = ET.SubElement(item, "guid", {"isPermaLink": "true"})
+        guid.text = post["link"]
+        ET.SubElement(item, "title").text = post["title"]
+        ET.SubElement(item, "link").text = post["link"]
+        ET.SubElement(item, "description").text = "\n".join(parts)
+        ET.SubElement(item, f"{{{DC_NS}}}creator").text = ch_title
+        ET.SubElement(item, "pubDate").text = post["pub_dt"].strftime("%a, %d %b %Y %H:%M:%S GMT")
+
+        if post["images"]:
+            image_count += 1
+            lead = post["images"][0]
+            ET.SubElement(
+                item,
+                "enclosure",
+                {"url": lead, "type": _guess_image_mime(lead), "length": "0"},
+            )
+            ET.SubElement(
+                item,
+                f"{{{MEDIA_NS}}}content",
+                {"url": lead, "medium": "image"},
+            )
+
+    xml_out = ET.tostring(rss, encoding="utf-8", xml_declaration=True)
+    return xml_out, len(posts), image_count
+
+
 def _extract_meta_image(html_text: str, page_url: str) -> str:
     """Extract og:image, twitter:image, or itemprop=image from an article HTML <head>."""
     # Scan only the first 80KB (more than enough for <head>)
@@ -588,7 +831,10 @@ def fetch_one(feed: dict, base_url: str, out_dir: pathlib.Path, jitter: bool = F
     cached_images = load_cached_item_images(self_url)
 
     try:
-        if _is_arctic_shift_posts_url(src_url):
+        if _is_telegram_channel_url(src_url):
+            raw = fetch_bytes(_to_telegram_preview_url(src_url), retries=2, accept=HTML_ACCEPT)
+            enhanced, items, images = build_rss_from_telegram_html(raw, self_url, title, src_url)
+        elif _is_arctic_shift_posts_url(src_url):
             # Fetch Arctic Shift JSON so we get all OP images, galleries, and crosspost media
             raw = None
             last_exc: Exception | None = None

@@ -220,6 +220,71 @@
       "file": "reddit-wearosmods.xml",
       "title": "r/wearosmods",
       "url": "https://arctic-shift.photon-reddit.com/api/posts/search?subreddit=wearosmods&sort=desc&after=2026-12-01&limit=25&format=rss"
+    },
+    {
+      "file": "tg-ksunext.xml",
+      "title": "KernelSU Next (Telegram)",
+      "url": "https://t.me/s/ksunext"
+    },
+    {
+      "file": "tg-mmrlapp.xml",
+      "title": "MMRL (Telegram)",
+      "url": "https://t.me/s/MMRLApp"
+    },
+    {
+      "file": "tg-mmrlci.xml",
+      "title": "MMRL CI (Telegram)",
+      "url": "https://t.me/s/MMRLCI"
+    },
+    {
+      "file": "tg-shizukuapp.xml",
+      "title": "Shizuku (Telegram)",
+      "url": "https://t.me/s/ShizukuApp"
+    },
+    {
+      "file": "tg-appmanagerchannel.xml",
+      "title": "App Manager (Telegram)",
+      "url": "https://t.me/s/AppManagerChannel"
+    },
+    {
+      "file": "tg-inure-app-manager.xml",
+      "title": "Inure (Telegram)",
+      "url": "https://t.me/s/inure_app_manager"
+    },
+    {
+      "file": "tg-swiftbackupupdates.xml",
+      "title": "Swift Backup Updates (Telegram)",
+      "url": "https://t.me/s/swiftbackupupdates"
+    },
+    {
+      "file": "tg-drdsprojects.xml",
+      "title": "DrDisagree Projects (Telegram)",
+      "url": "https://t.me/s/DrDsProjects"
+    },
+    {
+      "file": "tg-lsposed.xml",
+      "title": "LSPosed (Telegram)",
+      "url": "https://t.me/s/LSPosed"
+    },
+    {
+      "file": "tg-lsposedarchives.xml",
+      "title": "LSPosed Archives CI (Telegram)",
+      "url": "https://t.me/s/LSPosedArchives"
+    },
+    {
+      "file": "tg-droidify.xml",
+      "title": "Droid-ify (Telegram)",
+      "url": "https://t.me/s/droidify"
+    },
+    {
+      "file": "tg-smartlauncher.xml",
+      "title": "Smart Launcher (Telegram)",
+      "url": "https://t.me/s/smartlauncher"
+    },
+    {
+      "file": "tg-osmand-news.xml",
+      "title": "OsmAnd News (Telegram)",
+      "url": "https://t.me/s/OsmAnd_News"
     }
   ]
 }

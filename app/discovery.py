@@ -343,6 +343,50 @@ def parse_feed_xml(raw: bytes, max_preview: int = 6) -> tuple[bool, str, str, in
 def verify_candidate(cand: FeedCandidate, timeout: int = 14) -> FeedCandidate:
     """Live-fetch and validate a FeedCandidate, populating counts, geo-block flags, and previews."""
     cand.inoreader_url = inoreader_subscribe_url(cand.url)
+
+    if cand.kind == "telegram":
+        from scripts.fetch_feeds import _extract_telegram_handle, parse_telegram_channel_html
+
+        handle = _extract_telegram_handle(cand.url)
+        code, _, body, _ = http_fetch(
+            f"https://t.me/s/{handle}" if handle else cand.url,
+            timeout=timeout,
+            accept="text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        )
+        cand.status_code = code
+        if code == 200 and body and handle:
+            ch_title, posts = parse_telegram_channel_html(body.decode("utf-8", errors="ignore"), handle)
+            if posts:
+                cand.verified = True
+                cand.format = "Telegram Channel"
+                cand.item_count = len(posts)
+                cand.image_count = sum(1 for p in posts if p["images"])
+                if ch_title and ch_title != f"@{handle}":
+                    cand.title = f"{ch_title} (Telegram)"
+                cand.preview = [
+                    PreviewItem(
+                        title=p["title"],
+                        link=p["link"],
+                        pub_date=p["pub_dt"].strftime("%a, %d %b %Y %H:%M GMT"),
+                        author=f"@{handle}",
+                        excerpt=strip_html(p["body_html"]) or (", ".join(d[0] for d in p["docs"]) if p["docs"] else ""),
+                        image=p["images"][0] if p["images"] else "",
+                    )
+                    for p in posts[:6]
+                ]
+                cand.badges.append("Verified Telegram")
+                cand.badges.append(f"{len(posts)} posts")
+                if cand.image_count:
+                    cand.badges.append(f"{cand.image_count} images")
+                cand.badges.append("Mirror → Free RSS")
+                return cand
+        cand.verified = False
+        cand.warning = (
+            "No public broadcast preview found on t.me/s/ — this looks like a Telegram group chat "
+            "or private channel, which cannot be converted to RSS."
+        )
+        return cand
+
     code, headers, body, _ = http_fetch(
         cand.url,
         timeout=timeout,
@@ -402,12 +446,14 @@ def normalize_input_url(raw: str) -> str:
     s = raw.strip()
     if not s:
         return ""
-    # Support shorthand r/subreddit or u/username
+    # Support shorthand r/subreddit, u/username, or @telegram_channel
     if re.fullmatch(r"r/[A-Za-z0-9_]+/?", s, re.IGNORECASE):
         return f"https://www.reddit.com/{s.strip('/')}/"
     if re.fullmatch(r"u/[A-Za-z0-9_-]+/?", s, re.IGNORECASE):
         user = s.split("/", 1)[1].strip("/")
         return f"https://www.reddit.com/user/{user}/"
+    if re.fullmatch(r"@[A-Za-z0-9_]{3,64}", s):
+        return f"https://t.me/s/{s[1:]}"
     if s.startswith("://"):
         s = "https" + s
     elif not re.match(r"^https?://", s, re.IGNORECASE):
@@ -738,6 +784,30 @@ def discover_feeds(raw_url: str, options: dict[str, Any] | None = None) -> dict[
                     description="Official YouTube channel Atom feed with video thumbnails.",
                     recommended=True,
                     badges=["YouTube Native"],
+                )
+            )
+    # --- 3b. Telegram public broadcast channel handling ---
+    elif bare_host in ("t.me", "telegram.me", "telegram.dog"):
+        from scripts.fetch_feeds import _extract_telegram_handle
+
+        handle = _extract_telegram_handle(url)
+        meta["detected_platform"] = "Telegram Channel"
+        if handle:
+            preview_url = f"https://t.me/s/{handle}"
+            candidates.append(
+                FeedCandidate(
+                    id="telegram-channel",
+                    title=f"@{handle} (Telegram)",
+                    url=preview_url,
+                    kind="telegram",
+                    description=(
+                        "Public Telegram broadcast channel. Click 'Add to GitHub Mirror' to generate a free RSS 2.0 "
+                        "feed with embedded images & APK attachments for any Inoreader plan (or add directly in Inoreader Pro)."
+                    ),
+                    recommended=True,
+                    needs_mirror=True,
+                    suggested_mirror_file=slugify_filename(f"tg-{handle}"),
+                    badges=["Telegram Public Channel"],
                 )
             )
     # --- 4. General website inspection (including direct RSS URLs & TownNews/BLOX) ---

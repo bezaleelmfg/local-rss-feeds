@@ -90,6 +90,46 @@ class TestDiscoveryOffline(unittest.TestCase):
     def test_slugify_filename(self):
         self.assertEqual(slugify_filename("HJNews Opinion!"), "hjnews-opinion.xml")
 
+    def test_telegram_discovery_and_parser(self):
+        from scripts.fetch_feeds import build_rss_from_telegram_html
+
+        self.assertEqual(normalize_input_url("@ksunext"), "https://t.me/s/ksunext")
+        res = discover_feeds("https://t.me/ksunext", {"verify": False})
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["meta"]["detected_platform"], "Telegram Channel")
+        self.assertEqual(res["candidates"][0]["kind"], "telegram")
+        self.assertEqual(res["candidates"][0]["url"], "https://t.me/s/ksunext")
+        self.assertEqual(res["candidates"][0]["suggested_mirror_file"], "tg-ksunext.xml")
+
+        sample_html = b"""
+        <div class="tgme_channel_info_header_title"><span dir="auto">Sample Channel</span></div>
+        <div class="tgme_widget_message_wrap"><div class="tgme_widget_message" data-post="sample/1">
+          <div class="tgme_widget_message_text js-message_reply_text">Old quoted reply</div>
+          <div class="tgme_widget_message_text js-message_text"><b>v2.0 beta</b> released <i class="emoji" style="background-image:url('//t.me/e.png')"><b>\xf0\x9f\x9a\x80</b></i></div>
+          <div class="tgme_widget_message_document_title">app-v2.0.apk</div>
+          <div class="tgme_widget_message_document_extra">12.4 MB</div>
+          <a class="tgme_widget_message_photo_wrap" style="background-image:url('https://cdn.example/pic.jpg')"></a>
+          <time datetime="2026-12-10T12:00:00+00:00">12:00</time>
+        </div></div>
+        """
+        xml_bytes, items, imgs = build_rss_from_telegram_html(
+            sample_html,
+            "https://bezaleelmfg.github.io/local-rss-feeds/tg-sample.xml",
+            "Sample Channel (Telegram)",
+            "https://t.me/s/sample",
+        )
+        self.assertEqual(items, 1)
+        self.assertEqual(imgs, 1)
+        ok, fmt, title, count, img_count, previews = parse_feed_xml(xml_bytes)
+        self.assertTrue(ok)
+        self.assertEqual(fmt, "RSS 2.0")
+        self.assertEqual(title, "Sample Channel (Telegram)")
+        self.assertEqual(count, 1)
+        self.assertEqual(img_count, 1)
+        self.assertIn("v2.0 beta", previews[0].title)
+        self.assertNotIn("Old quoted reply", previews[0].title)
+        self.assertEqual(previews[0].image, "https://cdn.example/pic.jpg")
+
 
 if __name__ == "__main__":
     unittest.main()
