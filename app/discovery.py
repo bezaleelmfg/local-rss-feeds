@@ -427,6 +427,8 @@ def verify_candidate(cand: FeedCandidate, timeout: int = 14) -> FeedCandidate:
             cand.warning = "Rate-limited right now (HTTP 429) — wait a moment or mirror via GitHub Pages."
         elif code == 403:
             cand.warning = "Blocked by site firewall (HTTP 403)."
+        elif code >= 500:
+            cand.warning = f"Upstream server is temporarily down (HTTP {code}) — use the Google News Fallback or GitHub Mirror."
         elif code:
             cand.warning = f"Returned HTTP {code} (not valid RSS/Atom)."
         else:

@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import datetime as dt
+import email.utils
 import html
 import json
 import mimetypes
@@ -158,6 +159,126 @@ def _to_arctic_shift_json_url(url: str, days: int = 7) -> str:
         qs["after"] = [(dt.date.today() - dt.timedelta(days=days)).isoformat()]
     new_query = urllib.parse.urlencode(qs, doseq=True)
     return urllib.parse.urlunparse(parsed._replace(query=new_query))
+
+
+def _extract_arctic_shift_subreddit(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    qs = urllib.parse.parse_qs(parsed.query)
+    return (qs.get("subreddit") or [""])[0].strip()
+
+
+def _parse_pubdate_ts(pub_str: str) -> float:
+    if not pub_str:
+        return 0.0
+    try:
+        parsed = email.utils.parsedate_to_datetime(pub_str)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.timezone.utc)
+        return parsed.timestamp()
+    except Exception:
+        return 0.0
+
+
+def build_rss_from_google_news_reddit(
+    raw_xml: bytes,
+    self_url: str,
+    feed_title: str,
+    subreddit: str,
+    max_items: int = 35,
+) -> tuple[bytes, int, int]:
+    """Normalize Google News RSS for a subreddit: sort newest-first, clean titles, preserve links."""
+    root = ET.fromstring(raw_xml)
+    src_channel = root.find("channel")
+    if src_channel is None:
+        raise ValueError("Google News RSS is missing <channel>")
+
+    raw_items = src_channel.findall("item")
+    if not raw_items:
+        return b"", 0, 0
+
+    # Google News returns items ranked by relevance; sort strictly newest-first for RSS readers.
+    sorted_items = sorted(
+        raw_items,
+        key=lambda it: _parse_pubdate_ts((it.findtext("pubDate") or "").strip()),
+        reverse=True,
+    )[:max_items]
+
+    channel_link = f"https://www.reddit.com/r/{subreddit}/" if subreddit else "https://www.reddit.com/"
+    rss = ET.Element("rss", {"version": "2.0"})
+    channel = ET.SubElement(rss, "channel")
+    ET.SubElement(channel, "title").text = feed_title
+    ET.SubElement(channel, "link").text = channel_link
+    ET.SubElement(channel, "description").text = f"{feed_title} (via Google News RSS fallback)"
+    ET.SubElement(
+        channel,
+        f"{{{ATOM_NS}}}link",
+        {"href": self_url, "rel": "self", "type": "application/rss+xml"},
+    )
+
+    for src_item in sorted_items:
+        raw_title = (src_item.findtext("title") or "(Untitled)").strip()
+        clean_title = re.sub(r"\s*[-–|]\s*Reddit\s*$", "", raw_title, flags=re.IGNORECASE).strip() or raw_title
+        link = (src_item.findtext("link") or "").strip()
+        guid_el = src_item.find("guid")
+        guid_text = (guid_el.text or link).strip() if guid_el is not None else link
+        guid_perma = guid_el.attrib.get("isPermaLink", "false") if guid_el is not None else "true"
+        pub_date = (src_item.findtext("pubDate") or "").strip()
+        desc = (src_item.findtext("description") or "").strip()
+        note = (
+            f'<p><small>r/{html.escape(subreddit)} &bull; via Google News RSS '
+            f"(Arctic Shift temporarily offline)</small></p>"
+        )
+        full_desc = f"{desc}\n{note}" if desc else note
+
+        item = ET.SubElement(channel, "item")
+        g = ET.SubElement(item, "guid", {"isPermaLink": guid_perma})
+        g.text = guid_text
+        ET.SubElement(item, "title").text = clean_title
+        ET.SubElement(item, "link").text = link
+        ET.SubElement(item, "description").text = full_desc
+        if pub_date:
+            ET.SubElement(item, "pubDate").text = pub_date
+        if subreddit:
+            ET.SubElement(item, "category").text = subreddit
+
+    xml_out = ET.tostring(rss, encoding="utf-8", xml_declaration=True)
+    return xml_out, len(sorted_items), 0
+
+
+def fetch_reddit_via_google_news(subreddit: str, self_url: str, feed_title: str) -> tuple[bytes, int, int]:
+    """Fetch a subreddit's recent posts via Google News RSS, widening lookback for quieter subs."""
+    best_xml = b""
+    best_count = 0
+    for when in ("7d", "30d", "any"):
+        q = f"site:reddit.com/r/{subreddit}" + (f" when:{when}" if when != "any" else "")
+        gnews_url = (
+            f"https://news.google.com/rss/search?q={urllib.parse.quote_plus(q)}"
+            "&hl=en-US&gl=US&ceid=US:en"
+        )
+        raw = b""
+        for attempt in range(2):
+            code, body = _fetch_once(gnews_url, timeout=15)
+            if code == 200 and body and b"<rss" in body[:500].lower():
+                raw = body
+                break
+            if attempt == 0:
+                time.sleep(3)
+        if not raw:
+            continue
+        try:
+            xml_out, count, _ = build_rss_from_google_news_reddit(raw, self_url, feed_title, subreddit)
+        except Exception:
+            continue
+        if count > best_count:
+            best_xml = xml_out
+            best_count = count
+        if best_count >= 5:
+            break
+        time.sleep(1)
+
+    if best_count == 0 or not best_xml:
+        raise RuntimeError(f"Google News RSS returned 0 items for r/{subreddit}")
+    return best_xml, best_count, 0
 
 
 def _extract_reddit_post_images(post: dict) -> list[str]:
@@ -831,38 +952,61 @@ def fetch_one(feed: dict, base_url: str, out_dir: pathlib.Path, jitter: bool = F
     cached_images = load_cached_item_images(self_url)
 
     try:
+        status_note = ""
         if _is_telegram_channel_url(src_url):
             raw = fetch_bytes(_to_telegram_preview_url(src_url), retries=2, accept=HTML_ACCEPT)
             enhanced, items, images = build_rss_from_telegram_html(raw, self_url, title, src_url)
         elif _is_arctic_shift_posts_url(src_url):
-            # Fetch Arctic Shift JSON so we get all OP images, galleries, and crosspost media
+            # Tier 1: Arctic Shift JSON (full post text + OP/gallery/crosspost images)
             raw = None
             last_exc: Exception | None = None
             for days in (7, 2, 1):
                 try:
-                    raw = fetch_bytes(_to_arctic_shift_json_url(src_url, days=days), retries=2)
+                    raw = fetch_bytes(_to_arctic_shift_json_url(src_url, days=days), retries=1)
+                    payload = json.loads(raw.decode("utf-8"))
+                    if not isinstance(payload.get("data"), list):
+                        raise ValueError(f"Arctic Shift returned invalid payload: {payload.get('error')}")
                     break
+                except urllib.error.HTTPError as exc:
+                    last_exc = exc
+                    raw = None
+                    # Only narrow date window on HTTP 422 timeout; fail fast on 5xx outage
+                    if exc.code != 422:
+                        break
                 except Exception as exc:
                     last_exc = exc
-            if raw is None:
-                assert last_exc is not None
-                raise last_exc
-            # For quiet subreddits with < 5 posts in 7 days, widen to 45 days if possible
-            try:
-                cnt = len((json.loads(raw.decode("utf-8")).get("data") or []))
-                if cnt < 5:
-                    wider = fetch_bytes(_to_arctic_shift_json_url(src_url, days=45), retries=1)
-                    if len((json.loads(wider.decode("utf-8")).get("data") or [])) > cnt:
-                        raw = wider
-            except Exception:
-                pass
-            enhanced, items, images = build_rss_from_arctic_shift_json(raw, self_url, title, src_url)
+                    raw = None
+                    break
+
+            if raw is not None:
+                # For quiet subreddits with < 5 posts in 7 days, widen to 45 days if possible
+                try:
+                    cnt = len((json.loads(raw.decode("utf-8")).get("data") or []))
+                    if cnt < 5:
+                        wider = fetch_bytes(_to_arctic_shift_json_url(src_url, days=45), retries=1)
+                        if len((json.loads(wider.decode("utf-8")).get("data") or [])) > cnt:
+                            raw = wider
+                except Exception:
+                    pass
+                enhanced, items, images = build_rss_from_arctic_shift_json(raw, self_url, title, src_url)
+            else:
+                # Tier 2: Automatic Google News RSS failover (newest-first) while Arctic Shift is offline
+                sub = _extract_arctic_shift_subreddit(src_url)
+                if not sub:
+                    assert last_exc is not None
+                    raise last_exc
+                print(
+                    f"[INFO] {filename}: Arctic Shift unavailable ({last_exc}); using Google News RSS fallback for r/{sub}",
+                    file=sys.stderr,
+                )
+                enhanced, items, images = fetch_reddit_via_google_news(sub, self_url, title)
+                status_note = " via Google News fallback"
         else:
             fetch_url = _refresh_arctic_shift_after(src_url)
             raw = fetch_bytes(fetch_url)
             enhanced, items, images = enhance_rss(raw, self_url, title, cached_images=cached_images)
         out_path.write_bytes(enhanced)
-        msg = f"OK ({items} items, {images} with images)"
+        msg = f"OK{status_note} ({items} items, {images} with images)"
         print(f"[OK] {filename}: {msg}")
         return {"file": filename, "title": title, "status": msg}, True
     except Exception as exc:

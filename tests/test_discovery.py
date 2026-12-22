@@ -130,6 +130,43 @@ class TestDiscoveryOffline(unittest.TestCase):
         self.assertNotIn("Old quoted reply", previews[0].title)
         self.assertEqual(previews[0].image, "https://cdn.example/pic.jpg")
 
+    def test_google_news_reddit_fallback_sorts_newest_first(self):
+        from scripts.fetch_feeds import build_rss_from_google_news_reddit
+
+        gnews_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel><title>site:reddit.com/r/GooglePixel</title>
+        <item>
+          <title>Older relevant post - Reddit</title>
+          <link>https://news.google.com/rss/articles/old</link>
+          <guid isPermaLink="false">old-1</guid>
+          <pubDate>Tue, 15 Dec 2026 08:00:00 GMT</pubDate>
+          <description>Old item</description>
+        </item>
+        <item>
+          <title>Brand new Pixel update - Reddit</title>
+          <link>https://news.google.com/rss/articles/new</link>
+          <guid isPermaLink="false">new-2</guid>
+          <pubDate>Mon, 21 Dec 2026 22:10:00 GMT</pubDate>
+          <description>New item</description>
+        </item>
+        </channel></rss>"""
+
+        xml_bytes, count, imgs = build_rss_from_google_news_reddit(
+            gnews_xml,
+            "https://bezaleelmfg.github.io/local-rss-feeds/reddit-googlepixel.xml",
+            "r/GooglePixel",
+            "GooglePixel",
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual(imgs, 0)
+        ok, fmt, title, parsed_count, _, previews = parse_feed_xml(xml_bytes)
+        self.assertTrue(ok)
+        self.assertEqual(fmt, "RSS 2.0")
+        self.assertEqual(title, "r/GooglePixel")
+        self.assertEqual(parsed_count, 2)
+        self.assertEqual(previews[0].title, "Brand new Pixel update")
+        self.assertEqual(previews[1].title, "Older relevant post")
+
 
 if __name__ == "__main__":
     unittest.main()
