@@ -1,5 +1,5 @@
 # HANDOFF BRIEF - RSS Feeds
-Last updated: 2026-12-10
+Last updated: 2026-12-21
 Sources: `E:\Projects\RSS Feeds\HANDOFF.md`, `E:\Projects\RSS Feeds\README.md`, `E:\Projects\RSS Feeds\AGENTS.md`
 How to use: Read this first. It is short on purpose (target under 4,000 tokens so any model can load it whole).
 If a question needs detail that is not stated here, reply: NOT IN BRIEF - see <doc> section "<name>" (use section 6). Never guess.
@@ -10,7 +10,7 @@ If a question needs detail that is not stated here, reply: NOT IN BRIEF - see <d
 - App supports auto-discovery & live verification for general websites, TownNews/BLOX local papers (with EU geo-block detection & 1-click GitHub Mirror deploy), YouTube channels, GitHub repos, public Telegram broadcast channels (`t.me/<handle>` / `@handle`), Google News fallbacks, and full Reddit support (subreddits, individual Reddit post comments via Arctic Shift `comments/search?link_id=...`, users, searches, mobile `/s/` share links), plus Bulk Converter / OPML export and private local History (`%LOCALAPPDATA%\RSSFeedStudio\`).
 - GitHub Actions + GitHub Pages (`https://bezaleelmfg.github.io/local-rss-feeds/`) mirrors 57 feeds every 30 minutes (`feeds.json`) with embedded images (`<enclosure>`, `<media:content>`, and `<img>` in `<description>` + `<content:encoded>`): 9 TownNews local paper feeds, 1 WordPress campus feed (`usustatesman-feed.xml`, 10/10 images via `og:image`), 34 Reddit subreddit feeds (Inoreader `Pixel Phone` and `Pixel Watch` folders) built from Arctic Shift JSON with all OP/gallery/crosspost media, and 13 public Telegram broadcast channels (`tg-*.xml`, parsed from `t.me/s/<handle>` with images and APK/file attachments).
 - `legacy.com/us/obituaries/hjnews/browse` has no native RSS feed and uses a verified Google News RSS URL (titles/links only).
-- Reddit shut down native public `.rss` endpoints on 2026-11-13; Arctic Shift RSS (`format=rss` with `after=2026-11-01`) is the primary replacement.
+- Reddit shut down native public `.rss` endpoints on 2026-11-13; Arctic Shift is primary Tier 1, and `scripts/fetch_feeds.py` now automatically fails over to chronological Google News RSS (`site:reddit.com/r/<sub>`, newest-first, top 35) whenever Arctic Shift is offline (as of 2026-12-21 Arctic Shift is down with HTTP 500 per `ArthurHeitmann/arctic_shift#99`; 30/34 mirrored Reddit feeds are updating live via Google News failover, 4 quiet micro-subs keep cached XML).
 
 ## 2. Open items / next steps
 - Jeff: approve the updated Active tasks in this brief (`Show-BriefDiff.ps1 -Approve`).
@@ -27,7 +27,7 @@ If a question needs detail that is not stated here, reply: NOT IN BRIEF - see <d
 ## 4. Key facts
 - Local folder: `E:\Projects\RSS Feeds` (Desktop shortcut: `E:\Desktop\RSS Feed Studio.lnk`)
 - Desktop app entry: `Launch-RSSFeedStudio.vbs` -> `pythonw.exe app\server.py` (Edge App Mode; private history/profile in `%LOCALAPPDATA%\RSSFeedStudio\`)
-- Unit tests: `python -m unittest discover -s tests -v` (8 offline tests in `tests/test_discovery.py`)
+- Unit tests: `python -m unittest discover -s tests -v` (9 offline tests in `tests/test_discovery.py`)
 - GitHub repo: `https://github.com/bezaleelmfg/local-rss-feeds` (account `bezaleelmfg`, public, branch `main`, GitHub Pages `build_type: workflow`)
 - Live Pages base URL: `https://bezaleelmfg.github.io/local-rss-feeds/` (status page at `/`; 57 mirrored feeds defined in `feeds.json`)
 - Feed list config: `feeds.json`; fetcher: `scripts/fetch_feeds.py`; workflow: `.github/workflows/update-feeds.yml` (runs every 30 min)
@@ -37,6 +37,7 @@ If a question needs detail that is not stated here, reply: NOT IN BRIEF - see <d
 - 2026-12-01: Verified native BLOX RSS URLs for `hjnews.com` and `cachevalleydaily.com`; identified TownNews EU geo-blocking (`X-IPCountry`) and provided Google News RSS fallbacks.
 - 2026-12-08: Built and deployed `bezaleelmfg/local-rss-feeds` GitHub Actions + Pages mirror with embedded article images; moved project to `E:\Projects\RSS Feeds` with Handoff Tools docs; built **RSS Feed Studio** Windows desktop app (`app/`) with Reddit post/subreddit/user/search support, TownNews/general RSS auto-discovery, GitHub Mirror Manager, Bulk/OPML exporter, option tooltips, live deploy watcher, and Desktop/Start Menu shortcuts; upgraded `scripts/fetch_feeds.py` with `og:image` enrichment (`usustatesman-feed.xml`: 10/10 images) and Arctic Shift JSON-to-RSS conversion with OP/gallery/crosspost images; mirrored and replaced all Reddit feeds in Inoreader's `Pixel Phone` (23 old → 22 mirrored) and `Pixel Watch` (12 old → 12 mirrored) folders via OPML import (44 mirrored feeds total on GitHub Pages).
 - 2026-12-10: Added public Telegram broadcast channel (`t.me/s/<handle>`) HTML-to-RSS support (with images, video thumbs, emoji unwrapping, and APK/file attachments) to `scripts/fetch_feeds.py` and **RSS Feed Studio** (`app/discovery.py`, UI, and unit test); added 13 Android app Telegram channels to `feeds.json` (57 mirrored feeds live on GitHub Pages); imported all 71 app update feeds (13 mirrored Telegram channels + 58 direct GitHub/GitLab Releases Atom feeds) into Inoreader's `Apps` folder via OPML (71/71 succeeded, 0 errors).
+- 2026-12-21: Diagnosed Pixel Phone / Pixel Watch Reddit feeds stalling after Dec 17 due to Arctic Shift outage (`HTTP 500`, `ArthurHeitmann/arctic_shift#99`); added automatic chronological Google News RSS failover (newest-first, clean titles, Tier 1 Arctic Shift auto-recovery) in `scripts/fetch_feeds.py` + unit test (9/9 passing) + HTTP 5xx warning in `app/discovery.py`; deployed to GitHub Pages (30/34 Reddit feeds updating live immediately, 4 quiet micro-subs keeping cached XML).
 
 ## 6. Where to look (full docs)
 - Mirror architecture, script behavior, and workflow jobs -> `HANDOFF.md` section "1. Architecture (GitHub Actions + GitHub Pages mirror)"

@@ -54,8 +54,9 @@ Working drop-in replacement using Arctic Shift (verified live on 2026-11-30; ret
 Configured subreddits (21):
 - `Android`, `AndroidHelp`, `AndroidPC`, `AndroidPreviews`, `AndroidQuestions`, `Androidheadunits`, `GooglePixel`, `RootAndroid`, `ShizukuforAndroid`, `android_beta`, `android_devs`, `androidapps`, `androiddev`, `androidroot`, `beta`, `droidappshowcase`, `fossdroid`, `google`, `livewallpapers`, `pixel_phones`, `smartlauncher`
 
-Fallback for Reddit if Arctic Shift rate-limits Inoreader:
-- Google News RSS: `https://news.google.com/rss/search?q=site:reddit.com/r/<NAME>+when:7d&hl=en-US&gl=US&ceid=US:en`
+Fallback for Reddit if Arctic Shift is down or rate-limits:
+- **Built-in automatic failover in `scripts/fetch_feeds.py` (added 2026-12-21):** During Arctic Shift's Dec 17–21, 2026 outage (`ArthurHeitmann/arctic_shift#99`, HTTP 500 `Technical difficulties`), `fetch_one` automatically fails fast on Arctic Shift 5xx errors and falls back to **Google News RSS** (`site:reddit.com/r/<NAME> when:7d` -> `30d` -> `any`), sorting items strictly newest-first (up to 35 items) and stripping trailing `" - Reddit"` from titles. Quiet micro-subreddits with 0 Google News results (`r/droidappshowcase`, `r/AndroidWatch`, `r/GoogleWearOS`, `r/WearOSCreatives`) preserve their previously published cached XML. Arctic Shift remains Tier 1 so full post body + OP/gallery images auto-resume whenever it comes back online.
+- Direct Google News RSS: `https://news.google.com/rss/search?q=site:reddit.com/r/<NAME>+when:7d&hl=en-US&gl=US&ceid=US:en`
 - Personal Cloudflare Worker: `iamfromreallife/cloudfaredredditfeeds` on GitHub.
 
 ## 5. Troubleshooting Notes
