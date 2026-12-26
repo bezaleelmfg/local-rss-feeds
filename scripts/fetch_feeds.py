@@ -9,14 +9,17 @@ import concurrent.futures
 import datetime as dt
 import email.utils
 import html
+import io
 import json
 import mimetypes
+import os
 import pathlib
 import random
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.parse
@@ -48,6 +51,9 @@ HEADERS = {
 }
 
 HTML_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+HOMELAB_CACHE_RELEASE_URL = (
+    "https://github.com/bezaleelmfg/local-rss-feeds/releases/download/homelab-cache/reddit-feeds-latest.tar.gz"
+)
 
 
 def _fetch_once(url: str, timeout: int = 25, accept: str = HEADERS["Accept"], max_bytes: int | None = None) -> tuple[int, bytes]:
@@ -305,11 +311,20 @@ def _fetch_reddit_embed(reddit_url: str) -> dict:
     return _parse_reddit_embed_html(body.decode("utf-8", errors="ignore"))
 
 
-def load_cached_reddit_items(self_url: str) -> dict[str, dict]:
-    """Load already-decoded/enriched Reddit items from previously published XML keyed by guid."""
+def load_cached_reddit_items(self_url: str, local_path: pathlib.Path | None = None) -> dict[str, dict]:
+    """Load already-decoded/enriched Reddit items from local file or previously published XML keyed by guid."""
     cached: dict[str, dict] = {}
-    code, body = _fetch_once(self_url, timeout=12)
-    if code != 200 or not body:
+    body = b""
+    if local_path is not None and local_path.exists():
+        try:
+            body = local_path.read_bytes()
+        except Exception:
+            body = b""
+    if not body:
+        code, fetched = _fetch_once(self_url, timeout=12)
+        if code == 200 and fetched:
+            body = fetched
+    if not body:
         return cached
     try:
         root = ET.fromstring(body)
@@ -339,6 +354,141 @@ def load_cached_reddit_items(self_url: str) -> dict[str, dict]:
     except Exception:
         pass
     return cached
+
+
+def extract_feed_from_cache_tarball(
+    tar_bytes: bytes, filename: str, max_age_hours: float = 4.0
+) -> tuple[bytes, int, int] | None:
+    """Extract a single validated feed XML from a homelab-cache tarball if still fresh."""
+    try:
+        with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tf:
+            meta_member = tf.getmember("meta.json")
+            meta_f = tf.extractfile(meta_member)
+            if meta_f is None:
+                return None
+            meta = json.loads(meta_f.read().decode("utf-8"))
+            gen_iso = meta.get("generated_at_utc") or ""
+            gen_dt = dt.datetime.fromisoformat(gen_iso.replace("Z", "+00:00"))
+            if gen_dt.tzinfo is None:
+                gen_dt = gen_dt.replace(tzinfo=dt.timezone.utc)
+            age_hours = (dt.datetime.now(dt.timezone.utc) - gen_dt).total_seconds() / 3600.0
+            if age_hours > max_age_hours or age_hours < -1.0:
+                return None
+            feed_f = tf.extractfile(tf.getmember(filename))
+            if feed_f is None:
+                return None
+            xml_bytes = feed_f.read()
+        root = ET.fromstring(xml_bytes)
+        items = root.findall(".//item")
+        if not items:
+            return None
+        imgs = sum(1 for it in items if it.find("enclosure") is not None)
+        return xml_bytes, len(items), imgs
+    except Exception:
+        return None
+
+
+def fetch_reddit_from_homelab_cache(filename: str) -> tuple[bytes, int, int] | None:
+    """Fetch a pre-enriched Reddit XML (with OP images) from the homelab-cache GitHub Release."""
+    code, body = _fetch_once(HOMELAB_CACHE_RELEASE_URL, timeout=15, accept="*/*")
+    if code != 200 or not body:
+        return None
+    return extract_feed_from_cache_tarball(body, filename)
+
+
+def upload_homelab_cache_tarball(
+    out_dir: pathlib.Path,
+    repo: str,
+    tag: str = "homelab-cache",
+    asset_name: str = "reddit-feeds-latest.tar.gz",
+) -> bool:
+    """Pack generated reddit-*.xml feeds into a tarball and upload to a GitHub Release asset."""
+    xml_files = sorted(out_dir.glob("reddit-*.xml"))
+    if not xml_files:
+        print("[ERR] No reddit-*.xml files found to bundle.", file=sys.stderr)
+        return False
+
+    meta = {
+        "generated_at_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "feed_count": len(xml_files),
+    }
+    tar_path = out_dir / asset_name
+    with tarfile.open(tar_path, "w:gz") as tf:
+        meta_bytes = json.dumps(meta, indent=2).encode("utf-8")
+        ti = tarfile.TarInfo(name="meta.json")
+        ti.size = len(meta_bytes)
+        ti.mtime = int(time.time())
+        tf.addfile(ti, io.BytesIO(meta_bytes))
+        for xf in xml_files:
+            tf.add(xf, arcname=xf.name)
+
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not token:
+        print(
+            f"[INFO] Wrote {tar_path} ({len(xml_files)} feeds); set GITHUB_TOKEN to upload to {repo} release '{tag}'.",
+            file=sys.stderr,
+        )
+        return False
+
+    api_headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "local-rss-feeds-homelab/1.0",
+    }
+
+    def gh_json(url: str, method: str = "GET", payload: dict | None = None) -> tuple[int, dict]:
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        hdrs = dict(api_headers)
+        if data is not None:
+            hdrs["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                raw = resp.read()
+                return resp.status, (json.loads(raw.decode("utf-8")) if raw else {})
+        except urllib.error.HTTPError as exc:
+            return exc.code, {}
+
+    rel_url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+    code, rel = gh_json(rel_url)
+    if code == 404:
+        code, rel = gh_json(
+            f"https://api.github.com/repos/{repo}/releases",
+            method="POST",
+            payload={
+                "tag_name": tag,
+                "name": "Homelab Reddit Feed Cache",
+                "body": "Automated cache of Reddit RSS feeds with OP images fetched from a non-datacenter ISP.",
+                "prerelease": True,
+            },
+        )
+    if code not in (200, 201) or not rel.get("id"):
+        print(f"[ERR] Could not get/create release '{tag}' (HTTP {code})", file=sys.stderr)
+        return False
+
+    # Delete existing asset with same name before re-uploading
+    for asset in rel.get("assets") or []:
+        if asset.get("name") == asset_name and asset.get("id"):
+            gh_json(
+                f"https://api.github.com/repos/{repo}/releases/assets/{asset['id']}",
+                method="DELETE",
+            )
+
+    tar_bytes = tar_path.read_bytes()
+    upload_url = f"https://uploads.github.com/repos/{repo}/releases/{rel['id']}/assets?name={urllib.parse.quote(asset_name)}"
+    up_hdrs = dict(api_headers)
+    up_hdrs["Content-Type"] = "application/gzip"
+    up_req = urllib.request.Request(upload_url, data=tar_bytes, headers=up_hdrs, method="POST")
+    try:
+        with urllib.request.urlopen(up_req, timeout=30) as resp:
+            if resp.status in (200, 201):
+                print(f"[OK] Uploaded {asset_name} ({len(tar_bytes)} bytes, {len(xml_files)} feeds) to {repo}@{tag}")
+                return True
+    except urllib.error.HTTPError as exc:
+        print(f"[ERR] Release asset upload failed (HTTP {exc.code})", file=sys.stderr)
+    except Exception as exc:
+        print(f"[ERR] Release asset upload failed: {exc}", file=sys.stderr)
+    return False
 
 
 def build_rss_from_google_news_reddit(
@@ -484,9 +634,14 @@ def build_rss_from_google_news_reddit(
     return xml_out, len(sorted_items), image_count
 
 
-def fetch_reddit_via_google_news(subreddit: str, self_url: str, feed_title: str) -> tuple[bytes, int, int]:
+def fetch_reddit_via_google_news(
+    subreddit: str,
+    self_url: str,
+    feed_title: str,
+    local_cache_path: pathlib.Path | None = None,
+) -> tuple[bytes, int, int]:
     """Fetch a subreddit's recent posts via Google News RSS + Reddit Embed OP images, widening lookback for quieter subs."""
-    cached_items = load_cached_reddit_items(self_url)
+    cached_items = load_cached_reddit_items(self_url, local_path=local_cache_path)
     best_raw = b""
     best_count = 0
     for when in ("7d", "30d", "any"):
@@ -1185,7 +1340,13 @@ def enhance_rss(
     return xml_out, len(items), image_count
 
 
-def fetch_one(feed: dict, base_url: str, out_dir: pathlib.Path, jitter: bool = False) -> tuple[dict, bool]:
+def fetch_one(
+    feed: dict,
+    base_url: str,
+    out_dir: pathlib.Path,
+    jitter: bool = False,
+    use_homelab_cache: bool = True,
+) -> tuple[dict, bool]:
     filename = feed["file"]
     title = feed["title"]
     src_url = feed["url"]
@@ -1196,7 +1357,7 @@ def fetch_one(feed: dict, base_url: str, out_dir: pathlib.Path, jitter: bool = F
         max_wait = 18.0 if _is_arctic_shift_posts_url(src_url) else 8.0
         time.sleep(random.uniform(0.5, max_wait))
 
-    cached_images = load_cached_item_images(self_url)
+    cached_images = {} if (_is_arctic_shift_posts_url(src_url) or _is_telegram_channel_url(src_url)) else load_cached_item_images(self_url)
 
     try:
         status_note = ""
@@ -1237,17 +1398,25 @@ def fetch_one(feed: dict, base_url: str, out_dir: pathlib.Path, jitter: bool = F
                     pass
                 enhanced, items, images = build_rss_from_arctic_shift_json(raw, self_url, title, src_url)
             else:
-                # Tier 2: Automatic Google News RSS failover (newest-first) while Arctic Shift is offline
-                sub = _extract_arctic_shift_subreddit(src_url)
-                if not sub:
-                    assert last_exc is not None
-                    raise last_exc
-                print(
-                    f"[INFO] {filename}: Arctic Shift unavailable ({last_exc}); using Google News RSS fallback for r/{sub}",
-                    file=sys.stderr,
-                )
-                enhanced, items, images = fetch_reddit_via_google_news(sub, self_url, title)
-                status_note = " via Google News fallback"
+                # Tier 2: Pre-enriched cache from non-datacenter fetcher (includes OP/gallery images)
+                cache_hit = fetch_reddit_from_homelab_cache(filename) if use_homelab_cache else None
+                if cache_hit is not None:
+                    enhanced, items, images = cache_hit
+                    status_note = " via homelab cache"
+                else:
+                    # Tier 3: Automatic Google News RSS failover (newest-first) while Arctic Shift is offline
+                    sub = _extract_arctic_shift_subreddit(src_url)
+                    if not sub:
+                        assert last_exc is not None
+                        raise last_exc
+                    print(
+                        f"[INFO] {filename}: Arctic Shift unavailable ({last_exc}); using Google News RSS fallback for r/{sub}",
+                        file=sys.stderr,
+                    )
+                    enhanced, items, images = fetch_reddit_via_google_news(
+                        sub, self_url, title, local_cache_path=out_path
+                    )
+                    status_note = " via Google News + Reddit Embed" if images > 0 else " via Google News fallback"
         else:
             fetch_url = _refresh_arctic_shift_after(src_url)
             raw = fetch_bytes(fetch_url)
@@ -1316,6 +1485,9 @@ def build_index(base_url: str, statuses: list[dict], updated_iso: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", help="Fetch only the feed matching this output filename")
+    parser.add_argument("--reddit-only", action="store_true", help="Fetch only Reddit feeds (for non-datacenter enricher)")
+    parser.add_argument("--no-homelab-cache", action="store_true", help="Bypass reading the homelab-cache GitHub Release")
+    parser.add_argument("--upload-release", help="Pack reddit-*.xml and upload to <owner/repo> homelab-cache release")
     parser.add_argument("--build-index", action="store_true", help="Build index.html from existing status JSON files")
     parser.add_argument("--out-dir", default=str(OUT_DIR), help="Output directory")
     parser.add_argument("--jitter", action="store_true", help="Add small random startup delay to smooth bursts")
@@ -1350,13 +1522,29 @@ def main() -> int:
         if not feeds:
             print(f"Unknown feed: {args.only}", file=sys.stderr)
             return 1
+    elif args.reddit_only:
+        feeds = [f for f in feeds if _is_arctic_shift_posts_url(f["url"])]
 
+    use_cache = not args.no_homelab_cache
     any_succeeded = False
     statuses = []
+    if args.reddit_only:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+            for status, ok in ex.map(
+                lambda fd: fetch_one(fd, base_url, out_dir, jitter=False, use_homelab_cache=use_cache),
+                feeds,
+            ):
+                statuses.append(status)
+                if ok:
+                    any_succeeded = True
+        if args.upload_release and any_succeeded:
+            upload_homelab_cache_tarball(out_dir, args.upload_release)
+        return 0 if any_succeeded else 1
+
     for idx, feed in enumerate(feeds):
         if idx > 0:
             time.sleep(5)
-        status, ok = fetch_one(feed, base_url, out_dir, jitter=args.jitter)
+        status, ok = fetch_one(feed, base_url, out_dir, jitter=args.jitter, use_homelab_cache=use_cache)
         statuses.append(status)
         if args.only:
             (out_dir / f"{feed['file']}.status.json").write_text(json.dumps(status), encoding="utf-8")

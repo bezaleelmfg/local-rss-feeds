@@ -189,6 +189,40 @@ class TestDiscoveryOffline(unittest.TestCase):
         )
         self.assertIn("My custom setup details.", res["body_html"])
 
+    def test_extract_feed_from_cache_tarball_fresh_and_stale(self):
+        import datetime as dt
+        import io
+        import json
+        import tarfile
+        from scripts.fetch_feeds import extract_feed_from_cache_tarball
+
+        sample_xml = b"""<?xml version="1.0" encoding="utf-8"?>
+        <rss version="2.0"><channel><title>r/androidthemes</title>
+        <item><title>Cyan</title><link>https://www.reddit.com/r/androidthemes/comments/1/</link>
+        <enclosure url="https://preview.redd.it/a.png" type="image/png" length="0" /></item>
+        </channel></rss>"""
+
+        def make_tar(ts_iso: str) -> bytes:
+            buf = io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+                mb = json.dumps({"generated_at_utc": ts_iso}).encode("utf-8")
+                ti = tarfile.TarInfo("meta.json")
+                ti.size = len(mb)
+                tf.addfile(ti, io.BytesIO(mb))
+                fi = tarfile.TarInfo("reddit-androidthemes.xml")
+                fi.size = len(sample_xml)
+                tf.addfile(fi, io.BytesIO(sample_xml))
+            return buf.getvalue()
+
+        fresh_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        hit = extract_feed_from_cache_tarball(make_tar(fresh_iso), "reddit-androidthemes.xml")
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit[1], 1)
+        self.assertEqual(hit[2], 1)
+
+        stale_iso = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.assertIsNone(extract_feed_from_cache_tarball(make_tar(stale_iso), "reddit-androidthemes.xml"))
+
 
 if __name__ == "__main__":
     unittest.main()
