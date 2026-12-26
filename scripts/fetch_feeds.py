@@ -319,7 +319,7 @@ def load_cached_reddit_items(self_url: str) -> dict[str, dict]:
         for item in channel.findall("item"):
             guid = (item.findtext("guid") or "").strip()
             link = (item.findtext("link") or "").strip()
-            # Only reuse items that were already decoded to direct reddit.com links
+            # Only reuse items that were decoded AND enriched with embed data (author or image)
             if not guid or "reddit.com/" not in link.lower():
                 continue
             desc = (item.findtext("description") or "").strip()
@@ -328,6 +328,8 @@ def load_cached_reddit_items(self_url: str) -> dict[str, dict]:
             enc = item.find("enclosure")
             if enc is not None and enc.attrib.get("url"):
                 lead_img = enc.attrib["url"].strip()
+            if not author and not lead_img:
+                continue
             cached[guid] = {
                 "link": link,
                 "description": desc,
