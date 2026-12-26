@@ -541,8 +541,10 @@ def build_rss_from_google_news_reddit(
             return i, info
 
         if to_resolve:
+            # Cap per-feed embed lookups per run so cold-start bursts stay under Reddit's rolling rate limit;
+            # subsequent 30-min runs reuse cached items and fill any remaining posts automatically.
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
-                for idx, res in ex.map(_enrich_one, to_resolve):
+                for idx, res in ex.map(_enrich_one, to_resolve[:15]):
                     if res:
                         enriched_map[idx] = res
 
@@ -1530,6 +1532,7 @@ def main() -> int:
     any_succeeded = False
     statuses = []
     if args.reddit_only:
+        random.shuffle(feeds)
         for idx, fd in enumerate(feeds):
             status, ok = fetch_one(fd, base_url, out_dir, jitter=False, use_homelab_cache=use_cache)
             statuses.append(status)
