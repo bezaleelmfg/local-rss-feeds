@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import concurrent.futures
 import datetime as dt
 import email.utils
@@ -179,14 +180,175 @@ def _parse_pubdate_ts(pub_str: str) -> float:
         return 0.0
 
 
+def _decode_google_news_url(gnews_url: str) -> str:
+    """Decode a news.google.com/rss/articles/... redirect URL into the direct destination URL."""
+    if not gnews_url or "news.google.com" not in gnews_url.lower():
+        return gnews_url
+    path_seg = urllib.parse.urlparse(gnews_url).path.rsplit("/", 1)[-1]
+    if not path_seg:
+        return ""
+
+    # 1. Legacy base64-encoded protobuf URL
+    padded = path_seg + "=" * (-len(path_seg) % 4)
+    try:
+        raw = base64.urlsafe_b64decode(padded)
+        m = re.search(rb"https?://(?:www\.|old\.)?reddit\.com/[^\x00-\x1f\x7f-\xff\s\"'<>]+", raw)
+        if m:
+            return m.group(0).decode("utf-8", "ignore")
+    except Exception:
+        pass
+
+    # 2. Modern AU_yqL format: fetch splash attributes and resolve via batchexecute Fbv4je
+    code, body = _fetch_once(gnews_url, timeout=12, accept=HTML_ACCEPT)
+    if code != 200 or not body:
+        return ""
+    page = body.decode("utf-8", errors="ignore")
+    m_sg = re.search(r'data-n-a-sg="([^"]+)"', page)
+    m_ts = re.search(r'data-n-a-ts="([^"]+)"', page)
+    if not (m_sg and m_ts):
+        return ""
+
+    try:
+        ts_int = int(m_ts.group(1))
+    except ValueError:
+        return ""
+
+    payload = [
+        "garturlreq",
+        [
+            ["X", "X", ["X", "X"], None, None, 1, 1, "US:en", None, 1, None, None, None, None, None, 0, 1],
+            "X",
+            "X",
+            1,
+            [1, 1, 1],
+            1,
+            1,
+            None,
+            0,
+            0,
+            None,
+            0,
+        ],
+        path_seg,
+        ts_int,
+        m_sg.group(1),
+    ]
+    f_req = json.dumps([[["Fbv4je", json.dumps(payload), None, "generic"]]])
+    post_data = urllib.parse.urlencode({"f.req": f_req}).encode("utf-8")
+    req = urllib.request.Request(
+        "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+        data=post_data,
+        headers={
+            "User-Agent": HEADERS["User-Agent"],
+            "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            resp_text = resp.read().decode("utf-8", errors="ignore")
+        m_u = re.search(r'https://(?:www\.|old\.)?reddit\.com/[^\\"\s<>]+', resp_text)
+        return html.unescape(m_u.group(0)) if m_u else ""
+    except Exception:
+        return ""
+
+
+def _parse_reddit_embed_html(html_text: str) -> dict:
+    """Extract OP/gallery images, author, and post body HTML from embed.reddit.com HTML."""
+    images: list[str] = []
+    seen: set[str] = set()
+    for im in re.findall(r"<img\b[^>]+>", html_text, re.IGNORECASE):
+        low = im.lower()
+        if (
+            'alt="media error"' in low
+            or 'alt="subreddit icon"' in low
+            or "rounded-full" in low
+            or "snoovatar" in low
+            or "award_images" in low
+        ):
+            continue
+        m_src = re.search(r'src=["\']([^"\']+)["\']', im, re.IGNORECASE)
+        if not m_src:
+            continue
+        src = html.unescape(m_src.group(1)).strip()
+        if not src.startswith(("http://", "https://")):
+            continue
+        if any(
+            host in src.lower()
+            for host in ("preview.redd.it/", "i.redd.it/", "external-preview.redd.it/", "i.imgur.com/")
+        ):
+            if src not in seen:
+                seen.add(src)
+                images.append(src)
+
+    author = ""
+    m_auth = re.search(r'href="https://www\.reddit\.com/user/([^/"?]+)', html_text)
+    if m_auth:
+        author = html.unescape(m_auth.group(1)).strip()
+
+    body_html = _extract_balanced_div_inner(
+        html_text,
+        r'<div[^>]*id="t3_[^"]*-post-rtjson-content"[^>]*>',
+    ).strip()
+
+    return {"images": images, "author": author, "body_html": body_html}
+
+
+def _fetch_reddit_embed(reddit_url: str) -> dict:
+    """Fetch public embed.reddit.com markup for a Reddit post URL."""
+    parsed = urllib.parse.urlparse(reddit_url)
+    if "reddit.com" not in parsed.netloc.lower() or "/comments/" not in parsed.path.lower():
+        return {"images": [], "author": "", "body_html": ""}
+    embed_url = f"https://embed.reddit.com{parsed.path}"
+    code, body = _fetch_once(embed_url, timeout=12, accept=HTML_ACCEPT)
+    if code != 200 or not body:
+        return {"images": [], "author": "", "body_html": ""}
+    return _parse_reddit_embed_html(body.decode("utf-8", errors="ignore"))
+
+
+def load_cached_reddit_items(self_url: str) -> dict[str, dict]:
+    """Load already-decoded/enriched Reddit items from previously published XML keyed by guid."""
+    cached: dict[str, dict] = {}
+    code, body = _fetch_once(self_url, timeout=12)
+    if code != 200 or not body:
+        return cached
+    try:
+        root = ET.fromstring(body)
+        channel = root.find("channel")
+        if channel is None:
+            return cached
+        for item in channel.findall("item"):
+            guid = (item.findtext("guid") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            # Only reuse items that were already decoded to direct reddit.com links
+            if not guid or "reddit.com/" not in link.lower():
+                continue
+            desc = (item.findtext("description") or "").strip()
+            author = (item.findtext(f"{{{DC_NS}}}creator") or "").strip()
+            lead_img = ""
+            enc = item.find("enclosure")
+            if enc is not None and enc.attrib.get("url"):
+                lead_img = enc.attrib["url"].strip()
+            cached[guid] = {
+                "link": link,
+                "description": desc,
+                "author": author,
+                "lead_image": lead_img,
+            }
+    except Exception:
+        pass
+    return cached
+
+
 def build_rss_from_google_news_reddit(
     raw_xml: bytes,
     self_url: str,
     feed_title: str,
     subreddit: str,
     max_items: int = 35,
+    enrich_embeds: bool = False,
+    cached_items: dict[str, dict] | None = None,
 ) -> tuple[bytes, int, int]:
-    """Normalize Google News RSS for a subreddit: sort newest-first, clean titles, preserve links."""
+    """Normalize Google News RSS for a subreddit: sort newest-first, clean titles, and enrich OP images via embed.reddit.com."""
     root = ET.fromstring(raw_xml)
     src_channel = root.find("channel")
     if src_channel is None:
@@ -203,19 +365,48 @@ def build_rss_from_google_news_reddit(
         reverse=True,
     )[:max_items]
 
+    cached_items = cached_items or {}
+    enriched_map: dict[int, dict] = {}
+    if enrich_embeds:
+        to_resolve: list[tuple[int, str]] = []
+        for idx, src_item in enumerate(sorted_items):
+            link = (src_item.findtext("link") or "").strip()
+            guid_el = src_item.find("guid")
+            guid_text = (guid_el.text or link).strip() if guid_el is not None else link
+            if guid_text in cached_items:
+                enriched_map[idx] = {"cached": cached_items[guid_text]}
+            elif link:
+                to_resolve.append((idx, link))
+
+        def _enrich_one(pair: tuple[int, str]) -> tuple[int, dict]:
+            i, g_link = pair
+            real_url = _decode_google_news_url(g_link)
+            if not real_url:
+                return i, {}
+            info = _fetch_reddit_embed(real_url)
+            info["reddit_url"] = real_url
+            return i, info
+
+        if to_resolve:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+                for idx, res in ex.map(_enrich_one, to_resolve):
+                    if res:
+                        enriched_map[idx] = res
+
     channel_link = f"https://www.reddit.com/r/{subreddit}/" if subreddit else "https://www.reddit.com/"
     rss = ET.Element("rss", {"version": "2.0"})
     channel = ET.SubElement(rss, "channel")
     ET.SubElement(channel, "title").text = feed_title
     ET.SubElement(channel, "link").text = channel_link
-    ET.SubElement(channel, "description").text = f"{feed_title} (via Google News RSS fallback)"
+    ET.SubElement(channel, "description").text = f"{feed_title} (via Google News + Reddit Embed)"
     ET.SubElement(
         channel,
         f"{{{ATOM_NS}}}link",
         {"href": self_url, "rel": "self", "type": "application/rss+xml"},
     )
 
-    for src_item in sorted_items:
+    image_count = 0
+    for idx, src_item in enumerate(sorted_items):
         raw_title = (src_item.findtext("title") or "(Untitled)").strip()
         clean_title = re.sub(r"\s*[-–|]\s*Reddit\s*$", "", raw_title, flags=re.IGNORECASE).strip() or raw_title
         link = (src_item.findtext("link") or "").strip()
@@ -224,30 +415,77 @@ def build_rss_from_google_news_reddit(
         guid_perma = guid_el.attrib.get("isPermaLink", "false") if guid_el is not None else "true"
         pub_date = (src_item.findtext("pubDate") or "").strip()
         desc = (src_item.findtext("description") or "").strip()
-        note = (
-            f'<p><small>r/{html.escape(subreddit)} &bull; via Google News RSS '
-            f"(Arctic Shift temporarily offline)</small></p>"
-        )
-        full_desc = f"{desc}\n{note}" if desc else note
+
+        enr = enriched_map.get(idx) or {}
+        final_link = link
+        author = ""
+        lead_img = ""
+
+        if "cached" in enr:
+            c = enr["cached"]
+            final_link = c["link"]
+            full_desc = c["description"]
+            author = c["author"]
+            lead_img = c["lead_image"]
+        elif enr.get("reddit_url"):
+            final_link = enr["reddit_url"]
+            imgs = enr.get("images") or []
+            body_html = (enr.get("body_html") or "").strip()
+            raw_author = (enr.get("author") or "").strip()
+            author = f"u/{raw_author}" if raw_author else ""
+            parts: list[str] = []
+            for img_u in imgs:
+                parts.append(f'<p><img src="{html.escape(img_u, quote=True)}" alt="" /></p>')
+            if body_html:
+                parts.append(f"<div>{body_html}</div>")
+            meta_bits = []
+            if author:
+                meta_bits.append(html.escape(author))
+            meta_bits.append(f'<a href="{html.escape(final_link, quote=True)}">View comments on Reddit</a>')
+            parts.append(f'<p><small>{" &bull; ".join(meta_bits)}</small></p>')
+            full_desc = "\n".join(parts)
+            if imgs:
+                lead_img = imgs[0]
+        else:
+            note = (
+                f'<p><small>r/{html.escape(subreddit)} &bull; via Google News RSS '
+                f"(Arctic Shift temporarily offline)</small></p>"
+            )
+            full_desc = f"{desc}\n{note}" if desc else note
 
         item = ET.SubElement(channel, "item")
         g = ET.SubElement(item, "guid", {"isPermaLink": guid_perma})
         g.text = guid_text
         ET.SubElement(item, "title").text = clean_title
-        ET.SubElement(item, "link").text = link
+        ET.SubElement(item, "link").text = final_link
         ET.SubElement(item, "description").text = full_desc
+        if author:
+            ET.SubElement(item, f"{{{DC_NS}}}creator").text = author
         if pub_date:
             ET.SubElement(item, "pubDate").text = pub_date
         if subreddit:
             ET.SubElement(item, "category").text = subreddit
+        if lead_img:
+            image_count += 1
+            ET.SubElement(
+                item,
+                "enclosure",
+                {"url": lead_img, "type": _guess_image_mime(lead_img), "length": "0"},
+            )
+            ET.SubElement(
+                item,
+                f"{{{MEDIA_NS}}}content",
+                {"url": lead_img, "medium": "image"},
+            )
 
     xml_out = ET.tostring(rss, encoding="utf-8", xml_declaration=True)
-    return xml_out, len(sorted_items), 0
+    return xml_out, len(sorted_items), image_count
 
 
 def fetch_reddit_via_google_news(subreddit: str, self_url: str, feed_title: str) -> tuple[bytes, int, int]:
-    """Fetch a subreddit's recent posts via Google News RSS, widening lookback for quieter subs."""
-    best_xml = b""
+    """Fetch a subreddit's recent posts via Google News RSS + Reddit Embed OP images, widening lookback for quieter subs."""
+    cached_items = load_cached_reddit_items(self_url)
+    best_raw = b""
     best_count = 0
     for when in ("7d", "30d", "any"):
         q = f"site:reddit.com/r/{subreddit}" + (f" when:{when}" if when != "any" else "")
@@ -266,19 +504,26 @@ def fetch_reddit_via_google_news(subreddit: str, self_url: str, feed_title: str)
         if not raw:
             continue
         try:
-            xml_out, count, _ = build_rss_from_google_news_reddit(raw, self_url, feed_title, subreddit)
+            _, count, _ = build_rss_from_google_news_reddit(raw, self_url, feed_title, subreddit, enrich_embeds=False)
         except Exception:
             continue
         if count > best_count:
-            best_xml = xml_out
+            best_raw = raw
             best_count = count
         if best_count >= 5:
             break
         time.sleep(1)
 
-    if best_count == 0 or not best_xml:
+    if best_count == 0 or not best_raw:
         raise RuntimeError(f"Google News RSS returned 0 items for r/{subreddit}")
-    return best_xml, best_count, 0
+    return build_rss_from_google_news_reddit(
+        best_raw,
+        self_url,
+        feed_title,
+        subreddit,
+        enrich_embeds=True,
+        cached_items=cached_items,
+    )
 
 
 def _extract_reddit_post_images(post: dict) -> list[str]:

@@ -167,6 +167,28 @@ class TestDiscoveryOffline(unittest.TestCase):
         self.assertEqual(previews[0].title, "Brand new Pixel update")
         self.assertEqual(previews[1].title, "Older relevant post")
 
+    def test_parse_reddit_embed_html_extracts_op_images_and_body(self):
+        from scripts.fetch_feeds import _parse_reddit_embed_html
+
+        embed_html = """
+        <img class="rounded-full" alt="subreddit icon" src="https://styles.redditmedia.com/icon.png">
+        <img class="h-full w-full" alt="r/androidthemes - [Theme] Cyan" src="https://preview.redd.it/theme-cyan-1.png?width=640&amp;s=abc">
+        <img class="h-full w-full" alt="r/androidthemes - [Theme] Cyan" src="https://preview.redd.it/theme-cyan-2.png?width=640&amp;s=def">
+        <img alt="Media error" src="https://preview.redd.it/theme-cyan-1.png?width=640&amp;s=abc">
+        <a href="https://www.reddit.com/user/test_author/">u/test_author</a>
+        <div id="t3_abc123-post-rtjson-content" class="md"><p>My custom setup details.</p></div>
+        """
+        res = _parse_reddit_embed_html(embed_html)
+        self.assertEqual(res["author"], "test_author")
+        self.assertEqual(
+            res["images"],
+            [
+                "https://preview.redd.it/theme-cyan-1.png?width=640&s=abc",
+                "https://preview.redd.it/theme-cyan-2.png?width=640&s=def",
+            ],
+        )
+        self.assertIn("My custom setup details.", res["body_html"])
+
 
 if __name__ == "__main__":
     unittest.main()
