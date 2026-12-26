@@ -535,12 +535,13 @@ def build_rss_from_google_news_reddit(
             real_url = _decode_google_news_url(g_link)
             if not real_url:
                 return i, {}
+            time.sleep(0.25)
             info = _fetch_reddit_embed(real_url)
             info["reddit_url"] = real_url
             return i, info
 
         if to_resolve:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
                 for idx, res in ex.map(_enrich_one, to_resolve):
                     if res:
                         enriched_map[idx] = res
@@ -1529,14 +1530,11 @@ def main() -> int:
     any_succeeded = False
     statuses = []
     if args.reddit_only:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
-            for status, ok in ex.map(
-                lambda fd: fetch_one(fd, base_url, out_dir, jitter=False, use_homelab_cache=use_cache),
-                feeds,
-            ):
-                statuses.append(status)
-                if ok:
-                    any_succeeded = True
+        for idx, fd in enumerate(feeds):
+            status, ok = fetch_one(fd, base_url, out_dir, jitter=False, use_homelab_cache=use_cache)
+            statuses.append(status)
+            if ok:
+                any_succeeded = True
         if args.upload_release and any_succeeded:
             upload_homelab_cache_tarball(out_dir, args.upload_release)
         return 0 if any_succeeded else 1
